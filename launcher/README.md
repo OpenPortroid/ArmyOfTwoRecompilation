@@ -13,7 +13,7 @@ Put it next to `armyoftworecomp.exe` (or set the game path in the launcher itsel
 - **Achievements** (`src\Achievements.cs`): the current profile's achievements by section (as the game's own
   Achievements page has them), icons, gamerscore and when each was earned. The names, descriptions and icons are the
   game's: the game writes them to the shared cache (`Documents\armyoftworecomp_tu2\cache\achievements`) when it
-  starts, so the tab is empty until it has run once; the unlocks are read from the profile's `achievements\4541084C.toml`.
+  starts, so the tab is empty until it has run once; the unlocks are read from the profile's `achievements\<title ID>.toml`.
 - **Keyboard / Gamepad** (`src\BindPages.cs`, `src\Bindings.cs`): every key of the game's `keybind_*` and every gamepad
   button of `padbind_*` (plus the sticks swapped / inverted). Enter or a click waits for the key or mouse button (with
   Shift / Ctrl / Alt: a combination; a modifier let go alone binds itself), → or + adds one more key, Delete or × clears;
@@ -37,8 +37,8 @@ Put it next to `armyoftworecomp.exe` (or set the game path in the launcher itsel
   Settings: ↑↓ row, ←→ value, Tab/Shift+Tab/PageUp/PageDown/Q/E tabs, Enter/Space select, Esc back;
   gamepad: LB/RB tabs, A select, B back.
 - **Installing the game** (`src\Install.cs`, `src\InstallScreen.cs`). A release has no game files: when
-  `assets\default.xex` + `assets\default.xexp` are not next to the game (checked by SHA-1: the European disc and
-  Title Update 2), Play is replaced by the install screen. The user chooses (or drops on the window) their own
+  `assets\default.xex` + `assets\default.xexp` are not next to the game (checked by SHA-1: the European or USA disc and
+  its regional Title Update 2), Play is replaced by the install screen. The user chooses (or drops on the window) their own
   disc image `.iso` / Games on Demand package / `default.xex` of an extracted folder, the TU2 package and,
   optionally, DLC packages; the launcher works out which is which. Images and packages are read by
   `ao2_install.exe` in the game folder (`aot\tools\ao2_install.cpp`, the file system devices of rexruntime).

@@ -320,20 +320,20 @@ namespace AO2Launcher
             public long Money = -1; // -1: no game profile yet
         }
 
-        public static Summary Read(string name)
+        public static Summary Read(string name, string titleId)
         {
             var s = new Summary();
             string root = Root(name);
             try
             {
-                s.Map = CheckpointMap(root);
+                s.Map = CheckpointMap(root, titleId);
             }
             catch
             {
             }
             try
             {
-                s.Money = ProfileValue(root, 1000); // AO2ProfileSettings.Inventory_CashMoney
+                s.Money = ProfileValue(root, 1000, titleId); // AO2ProfileSettings.Inventory_CashMoney
             }
             catch
             {
@@ -360,7 +360,7 @@ namespace AO2Launcher
 
         // The last checkpoint: <xuid>\4541084C\00000001\default_checkpoint_tu2.sav\<file> (or the disc
         // version's default_checkpoint.sav) of any player; its first string is the level, e.g. 05_map_world.
-        static string CheckpointMap(string root)
+        static string CheckpointMap(string root, string titleId)
         {
             FileInfo newest = null;
             foreach (string user in Directory.GetDirectories(root))
@@ -370,7 +370,7 @@ namespace AO2Launcher
                 {
                     continue;
                 }
-                string saves = Path.Combine(user, "4541084C", "00000001");
+                string saves = Path.Combine(user, titleId, "00000001");
                 foreach (string sav in new[] { "default_checkpoint_tu2.sav", "default_checkpoint.sav" })
                 {
                     string dir = Path.Combine(saves, sav);
@@ -409,9 +409,9 @@ namespace AO2Launcher
         // 63E83FFF, 63E83FFE, 63E83FFD in a row are a 20-byte hash, the size of the data (big-endian),
         // then the data compressed with LZO1X: a count, then per setting owner (byte), id, type (byte,
         // 1 = int), value, advertisement (byte), all big-endian. Throws if there is no such value.
-        public static long ProfileValue(string root, int id)
+        public static long ProfileValue(string root, int id, string titleId)
         {
-            string dir = Path.Combine(root, "4541084C", "profile", "User");
+            string dir = Path.Combine(root, titleId, "profile", "User");
             var all = new List<byte>();
             foreach (string part in new[] { "63E83FFF", "63E83FFE", "63E83FFD" })
             {

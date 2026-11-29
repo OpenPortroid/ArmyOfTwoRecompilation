@@ -92,6 +92,16 @@
             "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
         },
         {
+            "name": "win-amd64-usa",
+            "inherits": "win-amd64-release",
+            "cacheVariables": { "AO2_USA": "ON", "AO2_PGO_PROFILE": "" }
+        },
+        {
+            "name": "win-amd64-usa-compat",
+            "inherits": "win-amd64-usa",
+            "cacheVariables": { "AO2_CPU_ARCH": "x86-64-v2" }
+        },
+        {
             "name": "linux-amd64-debug",
             "displayName": "Linux AMD64 Debug",
             "inherits": "linux-base",
@@ -192,6 +202,8 @@
         { "name": "win-amd64-debug", "configurePreset": "win-amd64-debug" },
         { "name": "win-amd64-release", "configurePreset": "win-amd64-release" },
         { "name": "win-amd64-relwithdebinfo", "configurePreset": "win-amd64-relwithdebinfo" },
+        { "name": "win-amd64-usa", "configurePreset": "win-amd64-usa" },
+        { "name": "win-amd64-usa-compat", "configurePreset": "win-amd64-usa-compat" },
         { "name": "linux-amd64-debug", "configurePreset": "linux-amd64-debug" },
         { "name": "linux-amd64-release", "configurePreset": "linux-amd64-release" },
         { "name": "linux-amd64-relwithdebinfo", "configurePreset": "linux-amd64-relwithdebinfo" },

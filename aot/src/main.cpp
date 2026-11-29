@@ -1,6 +1,6 @@
 // armyoftworecomp - ReXGlue Recompiled Project
 
-#include "generated/default/armyoftworecomp_init.h"
+#include "armyoftworecomp_init.h"
 
 #include "armyoftworecomp_app.h"
 

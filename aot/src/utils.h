@@ -23,7 +23,9 @@ namespace utils
     fs::path dir = exe;
     for (int i = 0; i < 6 && !dir.empty(); ++i)
     {
-      if (fs::exists(dir / "armyoftworecomp_manifest.toml", ec) || fs::is_directory(dir / "settings", ec))
+      if (fs::is_directory(dir / "settings", ec) ||
+          (fs::exists(dir / "armyoftworecomp_manifest.toml", ec) &&
+           fs::exists(dir / "default_functions.toml", ec)))
       {
         return dir;
       }

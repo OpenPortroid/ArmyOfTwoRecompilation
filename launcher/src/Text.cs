@@ -1167,35 +1167,18 @@ namespace AO2Launcher
               "Juego instalado, acceso directo creado en el escritorio", "Gioco installato, collegamento creato sul desktop");
             a("Installation complete", "Установка завершена", "Installation terminée", "Installation abgeschlossen",
               "Instalación completada", "Installazione completata");
-            a("Your copy of Army of Two for Xbox 360, European release: a disc image (.iso), a Games on Demand package or " +
-              "default.xex in a folder with the extracted game. The files are copied to the game folder (about 5.5 GB); " +
-              "the image is not needed afterwards.",
-              "Ваша копия Army of Two для Xbox 360, европейское издание: образ диска (.iso), пакет Games on Demand или " +
-              "default.xex в папке с распакованной игрой. Файлы копируются в папку игры (около 5,5 ГБ); образ потом не нужен.",
-              "Votre exemplaire d'Army of Two pour Xbox 360, édition européenne : une image disque (.iso), un paquet " +
-              "Games on Demand ou default.xex dans un dossier avec le jeu extrait. Les fichiers sont copiés dans le " +
-              "dossier du jeu (environ 5,5 Go) ; l'image n'est plus nécessaire ensuite.",
-              "Deine Kopie von Army of Two für Xbox 360, europäische Version: ein Disc-Image (.iso), ein " +
-              "Games-on-Demand-Paket oder default.xex in einem Ordner mit dem entpackten Spiel. Die Dateien werden in " +
-              "den Spielordner kopiert (etwa 5,5 GB); das Image wird danach nicht mehr gebraucht.",
-              "Tu copia de Army of Two para Xbox 360, edición europea: una imagen de disco (.iso), un paquete de Games " +
-              "on Demand o default.xex en una carpeta con el juego extraído. Los archivos se copian en la carpeta del " +
-              "juego (unos 5,5 GB); después la imagen ya no hace falta.",
-              "La tua copia di Army of Two per Xbox 360, edizione europea: un'immagine disco (.iso), un pacchetto Games " +
-              "on Demand o default.xex in una cartella con il gioco estratto. I file vengono copiati nella cartella del " +
-              "gioco (circa 5,5 GB); poi l'immagine non serve più.");
-            a("Required: the port is built for Title Update 2. The update file is TU_12K222C_0000004000000.00000000000G1 " +
-              "(on the console: Content\\0000000000000000\\4541084C\\000B0000).",
-              "Обязательно: порт собран под Title Update 2. Файл обновления — TU_12K222C_0000004000000.00000000000G1 " +
-              "(на консоли: Content\\0000000000000000\\4541084C\\000B0000).",
-              "Obligatoire : le portage est conçu pour le Title Update 2. Le fichier de mise à jour est " +
-              "TU_12K222C_0000004000000.00000000000G1 (sur la console : Content\\0000000000000000\\4541084C\\000B0000).",
-              "Erforderlich: Die Portierung ist für Title Update 2 gebaut. Die Update-Datei ist " +
-              "TU_12K222C_0000004000000.00000000000G1 (auf der Konsole: Content\\0000000000000000\\4541084C\\000B0000).",
-              "Obligatorio: el port está hecho para el Title Update 2. El archivo de la actualización es " +
-              "TU_12K222C_0000004000000.00000000000G1 (en la consola: Content\\0000000000000000\\4541084C\\000B0000).",
-              "Obbligatorio: il port è fatto per il Title Update 2. Il file dell'aggiornamento è " +
-              "TU_12K222C_0000004000000.00000000000G1 (sulla console: Content\\0000000000000000\\4541084C\\000B0000).");
+            a("Choose your Europe or USA disc image (.iso), Games on Demand package, or default.xex from the extracted game.",
+              "Выберите европейский или американский образ диска (.iso), пакет Games on Demand или default.xex распакованной игры.",
+              "Sélectionnez une image disque (.iso) européenne ou américaine, un paquet Games on Demand ou le default.xex du jeu extrait.",
+              "Wähle ein europäisches oder US-amerikanisches Disc-Image (.iso), ein Games-on-Demand-Paket oder die default.xex des entpackten Spiels.",
+              "Selecciona una imagen de disco (.iso) de Europa o EE. UU., un paquete Games on Demand o el default.xex del juego extraído.",
+              "Seleziona un'immagine disco (.iso) europea o statunitense, un pacchetto Games on Demand o il default.xex del gioco estratto.");
+            a("Choose the Title Update 2 for your disc (Europe: TU_12K222C_…; USA: TU_12K21VO_…).",
+              "Выберите Title Update 2 для вашего диска (Европа — TU_12K222C_…, США — TU_12K21VO_…).",
+              "Sélectionnez le Title Update 2 de votre disque (Europe : TU_12K222C_…, États-Unis : TU_12K21VO_…).",
+              "Wähle das Title Update 2 für deine Disc (Europa: TU_12K222C_…, USA: TU_12K21VO_…).",
+              "Selecciona el Title Update 2 de tu disco (Europa: TU_12K222C_…, EE. UU.: TU_12K21VO_…).",
+              "Seleziona il Title Update 2 del tuo disco (Europa: TU_12K222C_…, USA: TU_12K21VO_…).");
             a("Optional: the Veteran Map Pack and SSC Challenge: Versus Mode Pack 1 packages (on the console: " +
               "Content\\0000000000000000\\454107F8\\00000002). Can be added later. In co-op both players need the same content.",
               "Необязательно: пакеты Veteran Map Pack и SSC Challenge: Versus Mode Pack 1 (на консоли: " +
@@ -1260,12 +1243,15 @@ namespace AO2Launcher
             a("Not enough space in {0}: {1} needed, {2} free", "Недостаточно места в {0}: нужно {1}, свободно {2}",
               "Espace insuffisant dans {0} : {1} nécessaires, {2} libres", "Nicht genug Platz in {0}: {1} nötig, {2} frei",
               "No hay espacio suficiente en {0}: se necesitan {1}, libres {2}", "Spazio insufficiente in {0}: servono {1}, liberi {2}");
-            a("This version of the game is not supported: the European release of Army of Two for Xbox 360 is required (4541084C)",
-              "Эта версия игры не поддерживается: нужно европейское издание Army of Two для Xbox 360 (4541084C)",
-              "Cette version du jeu n'est pas prise en charge : il faut l'édition européenne d'Army of Two pour Xbox 360 (4541084C)",
-              "Diese Spielversion wird nicht unterstützt: Benötigt wird die europäische Version von Army of Two für Xbox 360 (4541084C)",
-              "Esta versión del juego no es compatible: se necesita la edición europea de Army of Two para Xbox 360 (4541084C)",
-              "Questa versione del gioco non è supportata: serve l'edizione europea di Army of Two per Xbox 360 (4541084C)");
+            a("Choose an Xbox 360 disc from Europe or the USA.", "Выберите европейский или американский диск для Xbox 360.",
+              "Sélectionnez un disque Xbox 360 européen ou américain.", "Wähle eine Xbox-360-Disc aus Europa oder den USA.",
+              "Selecciona un disco de Xbox 360 de Europa o EE. UU.", "Seleziona un disco Xbox 360 europeo o statunitense.");
+            a("This package does not include the USA executable.", "В этом пакете нет исполняемого файла для американского издания.",
+              "Ce paquet ne contient pas l’exécutable américain.", "Dieses Paket enthält die US-Programmdatei nicht.",
+              "Este paquete no incluye el ejecutable estadounidense.", "Questo pacchetto non include l’eseguibile statunitense.");
+            a("Choose the USA Title Update 2 (TU_12K21VO_…).", "Выберите американский Title Update 2 (TU_12K21VO_…).",
+              "Sélectionnez le Title Update 2 américain (TU_12K21VO_…).", "Wähle das US-amerikanische Title Update 2 (TU_12K21VO_…).",
+              "Selecciona el Title Update 2 estadounidense (TU_12K21VO_…).", "Seleziona il Title Update 2 statunitense (TU_12K21VO_…).");
             a("This is the wrong update: Title Update 2 of the European release is required (TU_12K222C_…)",
               "Это не то обновление: нужно Title Update 2 европейского издания (TU_12K222C_…)",
               "C'est une autre mise à jour : il faut le Title Update 2 de l'édition européenne (TU_12K222C_…)",

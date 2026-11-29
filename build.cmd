@@ -5,6 +5,8 @@ rem   build.cmd <preset> [args]  any preset from aot\CMakePresets.json, args go 
 rem   build.cmd sdk [args]       rexruntime from sdk\ (Release), copied next to the game
 rem   build.cmd gpu [args]       rexgpu-xenos plugin from sdk\ (the port build overwrites it - rerun after)
 rem   build.cmd pdb              release with debug symbols, then rexruntime from sdk\
+rem   build.cmd usa [args]      USA release (out\build\win-amd64-usa), requires aot\assets-usa\default.xex and default.xexp
+rem   build.cmd usa-compat      USA AVX1 build (out\build\win-amd64-usa-compat)
 rem   build.cmd compat           armyoftworecomp_compat.exe for CPUs without AVX2 (x86-64-v2, out\build\compat)
 rem   build.cmd exp              experimental: guest memory without volatile (out\build\novol)
 rem   build.cmd pgo-gen          instrumented build for profile-guided optimization (out\build\pgo-gen)
@@ -30,6 +32,8 @@ call set "EXTRA=%%ALL:*%~1=%%"
 if /i "%MODE%"=="sdk" goto sdk
 if /i "%MODE%"=="gpu" goto gpu
 if /i "%MODE%"=="pdb" goto pdb
+if /i "%MODE%"=="usa" set "MODE=win-amd64-usa" & goto usa
+if /i "%MODE%"=="usa-compat" set "MODE=win-amd64-usa-compat" & goto usa
 if /i "%MODE%"=="compat" goto compat
 if /i "%MODE%"=="exp" goto exp
 if /i "%MODE%"=="pgo-gen" goto pgo_gen
@@ -45,6 +49,13 @@ rem it lacks net_title_server_ip (co-op: "no connection"). Put back the one
 rem built from sdk\.
 if /i "%MODE%"=="win-amd64-release" set "EXTRA=" & call :build_sdk || exit /b 1
 exit /b 0
+
+:usa
+cd /d "%ROOT%aot" || exit /b 1
+cmake --preset %MODE% %EXTRA% || exit /b 1
+cmake --build --preset %MODE% --target armyoftworecomp || exit /b 1
+copy /y "%ROOT%sdk\out\win-amd64\Release\rexruntime.dll" "%ROOT%aot\out\build\%MODE%\" >nul
+exit /b %errorlevel%
 
 :sdk
 call :build_sdk

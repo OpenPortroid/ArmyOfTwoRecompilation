@@ -1,6 +1,7 @@
 param(
   [string]$Out = "",   # default: <repo>\dist\release\ArmyOfTwo
   [switch]$Zip,        # also pack <Out>.zip
+  [switch]$IncludeUsa, # include the separately recompiled USA executables
   [switch]$NoAvx1      # no avx1-version.aot (and no armyoftworecomp_compat.exe needed): a test build
 )
 # Builds the public release package: only our own programs, no game files.
@@ -18,9 +19,15 @@ $crt = Get-ChildItem "C:\Program Files*\Microsoft Visual Studio\2022\*\VC\Redist
   Sort-Object FullName | Select-Object -Last 1
 if (-not $crt) { throw "Visual C++ redistributable folder not found" }
 $launcher = "$root\launcher\bin\ArmyOfTwoLauncher.exe"
+$usa = "$repo\out\build\win-amd64-usa\armyoftworecomp_usa.exe"
+$usaCompat = "$repo\out\build\win-amd64-usa-compat\armyoftworecomp_usa.exe"
 # armyoftworecomp_compat.exe: the same game for CPUs without AVX2 (build.cmd compat), packed as avx1-version.aot.
 $needed = @("$build\armyoftworecomp.exe", "$build\rexruntime.dll", "$build\ao2_install.exe", $launcher)
 if (-not $NoAvx1) { $needed += "$build\armyoftworecomp_compat.exe" }
+if ($IncludeUsa) {
+  $needed += $usa
+  if (-not $NoAvx1) { $needed += $usaCompat }
+}
 foreach ($f in $needed) {
   if (-not (Test-Path $f)) { throw "not built: $f" }
 }
@@ -33,6 +40,7 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 foreach ($f in "armyoftworecomp.exe", "rexruntime.dll", "ao2_install.exe", "ao2_lobby_server.exe", "gamecontrollerdb.txt") {
   Copy-Item "$build\$f" $Out -Force
 }
+if ($IncludeUsa) { Copy-Item $usa $Out -Force }
 # Steam (src/steam_net.cpp), when the build has it.
 if (Test-Path "$build\steam_api64.dll") { Copy-Item "$build\steam_api64.dll" $Out -Force }
 Copy-Item $launcher $Out -Force
@@ -101,7 +109,12 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item "$build\armyoftworecomp_compat.exe" "$stage\armyoftworecomp.exe" -Force
 Remove-Item $aot, "$aot.zip" -ErrorAction SilentlyContinue
 Push-Location $stage
-& "$env:WINDIR\System32\tar.exe" -a -c -f "$aot.zip" "armyoftworecomp.exe"
+$avx1Files = @("armyoftworecomp.exe")
+if ($IncludeUsa) {
+  Copy-Item $usaCompat "$stage\armyoftworecomp_usa.exe" -Force
+  $avx1Files += "armyoftworecomp_usa.exe"
+}
+& "$env:WINDIR\System32\tar.exe" -a -c -f "$aot.zip" @avx1Files
 Pop-Location
 if ($LASTEXITCODE -ne 0) { throw "tar failed: $LASTEXITCODE" }
 Move-Item "$aot.zip" $aot

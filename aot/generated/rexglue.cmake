@@ -54,10 +54,14 @@ elseif(REXGLUE_RECOMP_DEBUG_INFO STREQUAL "line-tables-only")
 endif()
 
 # Include entrypoint generated code if codegen has been run.
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/generated/default/sources.cmake")
-    include(generated/default/sources.cmake)
+if(NOT DEFINED AO2_CODEGEN_DIR)
+    set(AO2_CODEGEN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/generated/default")
+    set(AO2_CODEGEN_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/armyoftworecomp_manifest.toml")
+endif()
+if(EXISTS "${AO2_CODEGEN_DIR}/sources.cmake")
+    include("${AO2_CODEGEN_DIR}/sources.cmake")
     set(REXGLUE_ENTRYPOINT_GENERATED_SOURCES ${GENERATED_SOURCES})
-    set(REXGLUE_ENTRYPOINT_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/generated/default")
+    set(REXGLUE_ENTRYPOINT_INCLUDE_DIR "${AO2_CODEGEN_DIR}")
 
     # Carried on the sources so they hold for whichever target compiles them.
     set_source_files_properties(${REXGLUE_ENTRYPOINT_GENERATED_SOURCES}
@@ -115,18 +119,19 @@ endmacro()
 # library rexglue_setup_target() builds. The stamp comes first: the DEPFILE
 # names it.
 add_custom_command(
-    OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/generated/default/codegen.build.stamp"
+    OUTPUT "${AO2_CODEGEN_DIR}/codegen.build.stamp"
            ${REXGLUE_ENTRYPOINT_GENERATED_SOURCES}
-    COMMAND $<TARGET_FILE:rex::rexglue> codegen ${CMAKE_CURRENT_SOURCE_DIR}/armyoftworecomp_manifest.toml
-    DEPFILE "${CMAKE_CURRENT_SOURCE_DIR}/generated/default/codegen.d"
+    COMMAND $<TARGET_FILE:rex::rexglue> codegen "${AO2_CODEGEN_MANIFEST}"
+    COMMAND ${CMAKE_COMMAND} -E touch_nocreate "${AO2_CODEGEN_DIR}/codegen.build.stamp"
+    DEPFILE "${AO2_CODEGEN_DIR}/codegen.d"
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     COMMENT "Generating recompiled code for armyoftworecomp"
     VERBATIM
 )
 add_custom_target(armyoftworecomp_codegen
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/generated/default/codegen.build.stamp")
+    DEPENDS "${AO2_CODEGEN_DIR}/codegen.build.stamp")
 
 # Include DLL module shared library targets if codegen has generated them
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/generated/default/dll_targets.cmake")
-    include(generated/default/dll_targets.cmake)
+if(EXISTS "${AO2_CODEGEN_DIR}/dll_targets.cmake")
+    include("${AO2_CODEGEN_DIR}/dll_targets.cmake")
 endif()

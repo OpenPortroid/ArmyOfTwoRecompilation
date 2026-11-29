@@ -2,7 +2,8 @@ Army of Two - PC port (recompilation of the Xbox 360 version)
 =============================================================
 
 This archive contains NO game files. You need your own copy of Army of Two
-for Xbox 360 (European release) and Title Update 2.
+for Xbox 360 and the matching Title Update 2. Packages that include
+armyoftworecomp_usa.exe support the USA disc as well as the European disc.
 
 REQUIREMENTS
 - Windows 10/11 x64, a graphics card with DirectX 12.
@@ -15,9 +16,9 @@ INSTALLATION
    install screen opens.
 2. "Game": choose the disc image (.iso), or default.xex in a folder with
    the already extracted game.
-3. "Title Update 2": choose the update file
-   TU_12K222C_0000004000000.00000000000G1 (on the console it is in
-   Content\0000000000000000\4541084C\000B0000). It is required.
+3. "Title Update 2": choose the update for your disc.
+   Europe: TU_12K222C_0000004000000.00000000000G1 (title 4541084C).
+   USA:    TU_12K21VO_0000004000000.00000000000G1 (title 454107F8).
 4. "Downloadable content (DLC)" is optional: the Veteran Map Pack and
    SSC Challenge: Versus Mode Pack 1 packages (on the console:
    Content\0000000000000000\454107F8\00000002). They can be added later:

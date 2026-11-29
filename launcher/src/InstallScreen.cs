@@ -344,6 +344,7 @@ namespace AO2Launcher
         {
             installing = false;
             RefreshInstalled();
+            RefreshProfiles();
             Log.Write("install ended: {0}; game {1}, update {2}", cancelled ? "cancelled" : error != null ? "ERROR " + error : "OK", gameOk, updateOk);
             if (cancelled)
             {
@@ -414,10 +415,8 @@ namespace AO2Launcher
 
         static readonly string[] InstDesc =
         {
-            "Your copy of Army of Two for Xbox 360, European release: a disc image (.iso), a Games on Demand package or " +
-            "default.xex in a folder with the extracted game. The files are copied to the game folder (about 5.5 GB); the image is not needed afterwards.",
-            "Required: the port is built for Title Update 2. The update file is TU_12K222C_0000004000000.00000000000G1 " +
-            "(on the console: Content\\0000000000000000\\4541084C\\000B0000).",
+            "Choose your Europe or USA disc image (.iso), Games on Demand package, or default.xex from the extracted game.",
+            "Choose the Title Update 2 for your disc (Europe: TU_12K222C_…; USA: TU_12K21VO_…).",
             "Optional: the Veteran Map Pack and SSC Challenge: Versus Mode Pack 1 packages (on the console: Content\\0000000000000000\\" +
             "454107F8\\00000002). Can be added later. In co-op both players need the same content.",
             "Create an \"Army of Two\" shortcut on the desktop that starts this launcher.",

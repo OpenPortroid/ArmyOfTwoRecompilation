@@ -31,7 +31,7 @@ players and bots, all without EA servers (over LAN, a virtual network or Steam).
 - A CPU with AVX2; for CPUs without it there is an AVX1 version (`avx1-version.aot` in each release, the launcher
   installs it by itself)
 - About 6 GB of disk space, plus 1.3 GB for the DLC
-- Army of Two for Xbox 360 (European release), Title Update 2 and DLC (optional)
+- Army of Two for Xbox 360 (Europe or USA), the matching Title Update 2 and optional DLC
 
 ## Installation
 
@@ -39,7 +39,8 @@ players and bots, all without EA servers (over LAN, a virtual network or Steam).
    it to a writable folder (not `Program Files`).
 2. Run `ArmyOfTwoLauncher.exe`. If the game is not installed, it opens the install screen.
 3. Choose the disc image (`.iso`) or `default.xex` of an extracted game, and the Title Update 2 package
-   `TU_12K222C_0000004000000.00000000000G1`. DLC packages are optional.
+   (`TU_12K222C_…` for Europe, `TU_12K21VO_…` for USA). The launcher selects the executable from the installed disc.
+   USA requires a release containing `armyoftworecomp_usa.exe`. DLC packages are optional.
 4. Press Install. The files are copied to `assets\`.
 
 Don't have the files on a PC yet? See [Getting the game files from your Xbox 360](aot/docs/dumping.md).
@@ -206,7 +207,11 @@ Folder|Contents
    next to the game.
 4. Launcher: `launcher\build.cmd`.
 
-Release package: `aot\tools\make_release.ps1 [-Zip]` (needs the release, `compat` and launcher builds). `-Zip` also
+For the USA build, place the USA disc files and the matching `default.xexp` in `aot/assets-usa/`.
+Run `build.cmd usa` and `build.cmd usa-compat`. Both use the same manifest and hook definitions as the
+European build, with separate generated code and output directories. See [game file preparation](aot/assets/README.md).
+
+Release package: `aot\tools\make_release.ps1 [-Zip] [-IncludeUsa]` (needs the release, `compat` and launcher builds). `-IncludeUsa` adds the USA executables to the same package. `-Zip` also
 writes `SHA256SUMS.txt`: upload it with the zip and `avx1-version.aot`, or launchers refuse the release.
 
 Checks without the game's files, also run by GitHub Actions: `launcher\tools\test_update.ps1` (the launcher's

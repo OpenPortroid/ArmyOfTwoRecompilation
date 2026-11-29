@@ -1,4 +1,5 @@
 assets/*
+assets-usa/
 !assets/README.md
 !assets/icon.png
 generated/*

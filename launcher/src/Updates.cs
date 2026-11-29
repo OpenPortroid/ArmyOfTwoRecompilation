@@ -646,6 +646,10 @@ namespace AO2Launcher
             {
                 throw new IOException("the archive is not a release of the port");
             }
+            if (Installer.IsUsa(dir) && !File.Exists(Path.Combine(stage, Game.UsaExeName)))
+            {
+                throw new IOException(L.T("This package does not include the USA executable."));
+            }
 
             // The launcher last: see the comment at the top of this part.
             files.Sort((a, b) => IsLauncher(a).CompareTo(IsLauncher(b)));
@@ -717,26 +721,26 @@ namespace AO2Launcher
             CleanUp();
         }
 
-        // Unpacks avx1-version.aot (downloaded for release `version`) into dir, the game's folder, as
-        // Game.CompatExeName with Game.CompatVersionName saying which version it is. The main build stays: the
-        // AVX1 setting picks between the two when the game starts.
+        // Unpacks the installed disc's executable from avx1-version.aot and records its release version.
         public static void InstallAvx1(string aotFile, string version, string dir)
         {
-            string exe = Path.Combine(dir, Game.CompatExeName);
+            bool usa = Installer.IsUsa(dir);
+            string inputName = usa ? Game.UsaExeName : Game.ExeName;
+            string exe = Path.Combine(dir, usa ? Game.UsaCompatExeName : Game.CompatExeName);
             string tmp = exe + ".tmp";
             using (System.IO.Compression.ZipArchive zip = System.IO.Compression.ZipFile.OpenRead(aotFile))
             {
                 System.IO.Compression.ZipArchiveEntry entry = null;
                 foreach (var e in zip.Entries)
                 {
-                    if (string.Equals(e.Name, Game.ExeName, StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(e.Name, inputName, StringComparison.OrdinalIgnoreCase))
                     {
                         entry = e;
                     }
                 }
                 if (entry == null)
                 {
-                    throw new IOException(Avx1Asset + " holds no " + Game.ExeName);
+                    throw new IOException(Avx1Asset + " holds no " + inputName);
                 }
                 using (Stream s = entry.Open())
                 using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write))
@@ -749,7 +753,7 @@ namespace AO2Launcher
                 File.Delete(exe);
             }
             File.Move(tmp, exe);
-            File.WriteAllText(Path.Combine(dir, Game.CompatVersionName), version);
+            File.WriteAllText(Path.Combine(dir, usa ? Game.UsaCompatVersionName : Game.CompatVersionName), version);
             try
             {
                 File.Delete(aotFile);

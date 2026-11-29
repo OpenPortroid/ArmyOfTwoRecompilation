@@ -187,7 +187,14 @@ public:
     // before any config file loads, so it's already non-empty here if set.
     if (paths.game_data_root.empty())
     {
-      paths.game_data_root = utils::RepoRoot() / "assets";
+      auto root = utils::RepoRoot();
+      paths.game_data_root = root / "assets";
+#ifdef AO2_USA
+      if (std::filesystem::exists(root / "armyoftworecomp_manifest.toml"))
+      {
+        paths.game_data_root = root / "assets-usa";
+      }
+#endif
     }
 
     // The path flags are UTF-8 (the launcher passes --user_data_root and

@@ -47,10 +47,11 @@ namespace AO2Launcher
     static class Installer
     {
         public const string ToolName = "ao2_install.exe";
-        // The executable this build was recompiled from: the European disc
-        // (title 4541084C) patched by Title Update 2.
-        const string XexSha1 = "ca5c53e21b93ca2a3391fe0b1a190ee954ac6d66";
-        const string XexpSha1 = "a1347695439c0f14dda26dc9bf33eb1ead2b78e0";
+        enum Edition { Unknown, Europe, Usa }
+        const string EuropeXex = "ca5c53e21b93ca2a3391fe0b1a190ee954ac6d66";
+        const string EuropeXexp = "a1347695439c0f14dda26dc9bf33eb1ead2b78e0";
+        const string UsaXex = "0228895185eb2f1750c4b729f6cb73c36e82816a";
+        const string UsaXexp = "6835aeb44196ea2d5b4a85115f3431fbb13c9ecc";
         static readonly uint[] DlcTitles = { 0x454107F8, 0x4541084C };
         const string SkipDir = "$SystemUpdate";
 
@@ -70,8 +71,9 @@ namespace AO2Launcher
                 var dir = new DirectoryInfo(gameDir);
                 for (int i = 0; i < 6 && dir != null; i++, dir = dir.Parent)
                 {
-                    if (File.Exists(Path.Combine(dir.FullName, "armyoftworecomp_manifest.toml")) ||
-                        Directory.Exists(Path.Combine(dir.FullName, "settings")))
+                    if (Directory.Exists(Path.Combine(dir.FullName, "settings")) ||
+                        (File.Exists(Path.Combine(dir.FullName, "armyoftworecomp_manifest.toml")) &&
+                         File.Exists(Path.Combine(dir.FullName, "default_functions.toml"))))
                     {
                         return dir.FullName;
                     }
@@ -101,27 +103,54 @@ namespace AO2Launcher
             }
         }
 
-        static bool HashIs(string file, string sha1)
+        static Edition DiscEdition(string file)
         {
             try
             {
-                return File.Exists(file) && Sha1(file) == sha1;
+                switch (Sha1(file))
+                {
+                    case EuropeXex: return Edition.Europe;
+                    case UsaXex: return Edition.Usa;
+                }
             }
-            catch
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return Edition.Unknown;
+        }
+
+        static bool MatchesUpdate(string file, Edition edition)
+        {
+            if (edition == Edition.Unknown) return false;
+            try
             {
-                return false;
+                return Sha1(file) == (edition == Edition.Usa ? UsaXexp : EuropeXexp);
             }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        public static bool IsUsa(string gameDir)
+        {
+            return gameDir != null && DiscEdition(Path.Combine(AssetsDir(gameDir), "default.xex")) == Edition.Usa;
+        }
+
+        public static string TitleId(string gameDir)
+        {
+            return IsUsa(gameDir) ? "454107F8" : "4541084C";
         }
 
         public static bool GameInstalled(string gameDir)
         {
-            string a = AssetsDir(gameDir);
-            return Directory.Exists(Path.Combine(a, "AO2Game", "CookedXenon")) && HashIs(Path.Combine(a, "default.xex"), XexSha1);
+            string assets = AssetsDir(gameDir);
+            if (!Directory.Exists(Path.Combine(assets, "AO2Game", "CookedXenon"))) return false;
+            Edition edition = DiscEdition(Path.Combine(assets, "default.xex"));
+            return edition != Edition.Unknown && (edition != Edition.Usa || File.Exists(Path.Combine(gameDir, Game.UsaExeName)));
         }
 
         public static bool UpdateInstalled(string gameDir)
         {
-            return HashIs(Path.Combine(AssetsDir(gameDir), "default.xexp"), XexpSha1);
+            string assets = AssetsDir(gameDir);
+            return MatchesUpdate(Path.Combine(assets, "default.xexp"), DiscEdition(Path.Combine(assets, "default.xex")));
         }
 
         // Where the game reads downloadable content (aot\src\dlc_folder.cpp).
@@ -385,18 +414,6 @@ namespace AO2Launcher
         }
 
         // For the log: what a file that failed its check really is.
-        static void LogHashMismatch(string file, string expected)
-        {
-            try
-            {
-                Log.Write("hash check failed: {0}: {1}, expected {2}", file,
-                    File.Exists(file) ? "sha1 " + Sha1(file) + ", " + new FileInfo(file).Length + " bytes" : "file is missing", expected);
-            }
-            catch (Exception ex)
-            {
-                Log.Error("hashing " + file, ex);
-            }
-        }
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -457,30 +474,6 @@ namespace AO2Launcher
             }
         }
 
-        // Moves everything under `from` into `to`, replacing files that are there.
-        static void MoveInto(string from, string to)
-        {
-            if (!Directory.Exists(to))
-            {
-                Directory.Move(from, to);
-                return;
-            }
-            foreach (string f in Directory.GetFiles(from))
-            {
-                string dest = Path.Combine(to, Path.GetFileName(f));
-                if (File.Exists(dest))
-                {
-                    File.Delete(dest);
-                }
-                File.Move(f, dest);
-            }
-            foreach (string d in Directory.GetDirectories(from))
-            {
-                MoveInto(d, Path.Combine(to, Path.GetFileName(d)));
-            }
-            DeleteDir(from);
-        }
-
         static void Extract(string gameDir, string source, string dest, string options, Action<long> progress, Func<bool> cancelled)
         {
             string error = RunTool(gameDir, "extract " + Game.Quote(source) + " " + Game.Quote(dest) + options, line =>
@@ -534,6 +527,7 @@ namespace AO2Launcher
         {
             string assets = AssetsDir(gameDir);
             string temp = assets + ".tmp";
+            string updateTemp = assets + ".update.tmp";
             long total = (game != null ? game.Bytes : 0) + (update != null ? update.Bytes : 0) + dlc.Sum(d => d.Bytes);
             long before = 0;
             Func<string, Action<long>> step = name => done => report(name, total > 0 ? Math.Min(1.0, (before + done) / (double)total) : 0);
@@ -544,26 +538,58 @@ namespace AO2Launcher
             {
                 Log.Write("  dlc: {0}, {1} bytes", d.Path, d.Bytes);
             }
+            FileStream installLock = null;
             try
             {
+                Directory.CreateDirectory(Path.GetDirectoryName(assets));
+                installLock = new FileStream(assets + ".install.lock", FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose);
+                Edition installed = DiscEdition(Path.Combine(assets, "default.xex"));
+                Edition edition = installed;
                 if (game != null)
                 {
-                    Log.Write("step: game");
-                    Directory.CreateDirectory(Path.GetDirectoryName(assets));
-                    CheckSpace(Path.GetDirectoryName(assets), game.Bytes);
                     DeleteDir(temp);
                     Directory.CreateDirectory(temp);
                     report(L.T("Checking the game version"), 0);
-                    string xex = Path.Combine(game.Folder ? game.Path : temp, "default.xex");
                     if (!game.Folder)
                     {
                         Extract(gameDir, game.Path, temp, " --only=default.xex", d => { }, cancelled);
                     }
-                    if (!HashIs(xex, XexSha1))
+                    edition = DiscEdition(Path.Combine(game.Folder ? game.Path : temp, "default.xex"));
+                }
+                if (edition == Edition.Unknown)
+                {
+                    throw new InstallException(L.T("Choose an Xbox 360 disc from Europe or the USA."));
+                }
+                if (edition == Edition.Usa && !File.Exists(Path.Combine(gameDir, Game.UsaExeName)))
+                {
+                    throw new InstallException(L.T("This package does not include the USA executable."));
+                }
+
+                string xexp = Path.Combine(assets, "default.xexp");
+                long updateBytes = 0;
+                if (update != null)
+                {
+                    DeleteDir(updateTemp);
+                    Directory.CreateDirectory(updateTemp);
+                    Extract(gameDir, update.Path, updateTemp, " --only=default.xexp", done =>
                     {
-                        LogHashMismatch(xex, XexSha1);
-                        throw new InstallException(L.T("This version of the game is not supported: the European release of Army of Two for Xbox 360 is required (4541084C)"));
-                    }
+                        updateBytes = done;
+                        step("Title Update 2")(done);
+                    }, cancelled);
+                    xexp = Path.Combine(updateTemp, "default.xexp");
+                }
+                if (!MatchesUpdate(xexp, edition))
+                {
+                    throw new InstallException(edition == Edition.Usa
+                        ? L.T("Choose the USA Title Update 2 (TU_12K21VO_…).")
+                        : L.T("This is the wrong update: Title Update 2 of the European release is required (TU_12K222C_…)"));
+                }
+                before += updateBytes;
+
+                if (game != null)
+                {
+                    CheckSpace(Path.GetDirectoryName(assets), game.Bytes);
                     if (game.Folder)
                     {
                         CopyFolder(game.Path, temp, step(L.T("Copying the game files")), cancelled);
@@ -572,27 +598,23 @@ namespace AO2Launcher
                     {
                         Extract(gameDir, game.Path, temp, " " + Game.Quote("--skip=" + SkipDir), step(L.T("Extracting the game")), cancelled);
                     }
-                    Log.Write("moving {0} into {1}", temp, assets);
-                    MoveInto(temp, assets);
-                    before += game.Bytes;
-                    Log.Write("step done: game");
-                }
-
-                if (update != null)
-                {
-                    Log.Write("step: update");
-                    DeleteDir(temp);
-                    Directory.CreateDirectory(temp);
-                    Extract(gameDir, update.Path, temp, " --only=default.xexp", step("Title Update 2"), cancelled);
-                    if (!HashIs(Path.Combine(temp, "default.xexp"), XexpSha1))
+                    File.Copy(xexp, Path.Combine(temp, "default.xexp"), true);
+                    if (!Directory.Exists(Path.Combine(temp, "AO2Game", "CookedXenon")) ||
+                        DiscEdition(Path.Combine(temp, "default.xex")) != edition ||
+                        !MatchesUpdate(Path.Combine(temp, "default.xexp"), edition))
                     {
-                        LogHashMismatch(Path.Combine(temp, "default.xexp"), XexpSha1);
-                        throw new InstallException(L.T("This is the wrong update: Title Update 2 of the European release is required (TU_12K222C_…)"));
+                        throw new InstallException(L.T("The game files are not installed: choose a game image"));
                     }
-                    Directory.CreateDirectory(assets);
-                    MoveInto(temp, assets);
-                    before += update.Bytes;
-                    Log.Write("step done: update");
+                    if (cancelled()) throw new OperationCanceledException();
+                    ReplaceAssets(temp, assets);
+                    before += game.Bytes;
+                }
+                else if (update != null)
+                {
+                    if (cancelled()) throw new OperationCanceledException();
+                    string target = Path.Combine(assets, "default.xexp");
+                    if (File.Exists(target)) File.Replace(xexp, target, null);
+                    else File.Move(xexp, target);
                 }
 
                 foreach (InstallSource d in dlc)
@@ -620,13 +642,11 @@ namespace AO2Launcher
                 {
                     Log.Write("final check: game not installed (CookedXenon {0})",
                         Directory.Exists(Path.Combine(assets, "AO2Game", "CookedXenon")) ? "present" : "missing");
-                    LogHashMismatch(Path.Combine(assets, "default.xex"), XexSha1);
                     throw new InstallException(L.T("The game files are not installed: choose a game image"));
                 }
                 if (!UpdateInstalled(gameDir))
                 {
                     Log.Write("final check: Title Update 2 not installed");
-                    LogHashMismatch(Path.Combine(assets, "default.xexp"), XexpSha1);
                     throw new InstallException(L.T("Title Update 2 is not installed: choose the update file"));
                 }
                 Log.Write("install finished: OK");
@@ -643,8 +663,42 @@ namespace AO2Launcher
             }
             finally
             {
-                DeleteDir(temp);
+                if (installLock != null)
+                {
+                    using (installLock)
+                    {
+                        DeleteDir(temp);
+                        DeleteDir(updateTemp);
+                    }
+                }
             }
+        }
+
+        static void ReplaceAssets(string staged, string assets)
+        {
+            if (!Directory.Exists(assets))
+            {
+                Directory.Move(staged, assets);
+                return;
+            }
+            foreach (string name in ShippedAssets)
+            {
+                string existing = Path.Combine(assets, name);
+                string target = Path.Combine(staged, name);
+                if (File.Exists(existing) && !File.Exists(target)) File.Copy(existing, target);
+            }
+            string backup = assets + ".previous-" + Guid.NewGuid().ToString("N");
+            Directory.Move(assets, backup);
+            try
+            {
+                Directory.Move(staged, assets);
+            }
+            catch
+            {
+                Directory.Move(backup, assets);
+                throw;
+            }
+            DeleteDir(backup);
         }
 
         // Whether there are packages at the old place to move into the game folder.

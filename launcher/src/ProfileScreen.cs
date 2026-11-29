@@ -97,9 +97,10 @@ namespace AO2Launcher
                 S["profile"] = Profiles.Main;
             }
             summaries.Clear();
+            string titleId = Installer.TitleId(GameDir);
             foreach (string p in all)
             {
-                summaries[p] = Profiles.Read(p);
+                summaries[p] = Profiles.Read(p, titleId);
             }
             if (profileRow != null)
             {

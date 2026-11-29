@@ -475,16 +475,10 @@ namespace AO2Launcher
             p("Installation cancelled", "Instalação cancelada");
             p("Game installed, shortcut created on the desktop", "Jogo instalado, atalho criado na área de trabalho");
             p("Installation complete", "Instalação concluída");
-            p("Your copy of Army of Two for Xbox 360, European release: a disc image (.iso), a Games on Demand package or " +
-              "default.xex in a folder with the extracted game. The files are copied to the game folder (about 5.5 GB); " +
-              "the image is not needed afterwards.",
-              "Sua cópia de Army of Two para Xbox 360, versão europeia: uma imagem de disco (.iso), um pacote Games on Demand ou " +
-              "o default.xex em uma pasta com o jogo extraído. Os arquivos são copiados para a pasta do jogo (cerca de 5,5 GB); " +
-              "depois disso a imagem não é mais necessária.");
-            p("Required: the port is built for Title Update 2. The update file is TU_12K222C_0000004000000.00000000000G1 " +
-              "(on the console: Content\\0000000000000000\\4541084C\\000B0000).",
-              "Obrigatório: o port foi feito para o Title Update 2. O arquivo da atualização é TU_12K222C_0000004000000.00000000000G1 " +
-              "(no console: Content\\0000000000000000\\4541084C\\000B0000).");
+            p("Choose your Europe or USA disc image (.iso), Games on Demand package, or default.xex from the extracted game.",
+              "Escolha a imagem de disco (.iso) europeia ou americana, um pacote Games on Demand ou o default.xex do jogo extraído.");
+            p("Choose the Title Update 2 for your disc (Europe: TU_12K222C_…; USA: TU_12K21VO_…).",
+              "Escolha o Title Update 2 do seu disco (Europa: TU_12K222C_…, EUA: TU_12K21VO_…).");
             p("Optional: the Veteran Map Pack and SSC Challenge: Versus Mode Pack 1 packages (on the console: " +
               "Content\\0000000000000000\\454107F8\\00000002). Can be added later. In co-op both players need the same content.",
               "Opcional: os pacotes Veteran Map Pack e SSC Challenge: Versus Mode Pack 1 (no console: " +
@@ -506,8 +500,9 @@ namespace AO2Launcher
             p("{0}: no game on this disc (default.xex)", "{0}: não há jogo neste disco (default.xex)");
             p("{0}: this package belongs to another game ({1})", "{0}: este pacote é de outro jogo ({1})");
             p("Not enough space in {0}: {1} needed, {2} free", "Espaço insuficiente em {0}: {1} necessários, {2} livres");
-            p("This version of the game is not supported: the European release of Army of Two for Xbox 360 is required (4541084C)",
-              "Esta versão do jogo não é compatível: é necessária a versão europeia de Army of Two para Xbox 360 (4541084C)");
+            p("Choose an Xbox 360 disc from Europe or the USA.", "Escolha um disco de Xbox 360 europeu ou americano.");
+            p("This package does not include the USA executable.", "Este pacote não inclui o executável da edição americana.");
+            p("Choose the USA Title Update 2 (TU_12K21VO_…).", "Escolha o Title Update 2 americano (TU_12K21VO_…).");
             p("This is the wrong update: Title Update 2 of the European release is required (TU_12K222C_…)",
               "Esta é outra atualização: é necessário o Title Update 2 da versão europeia (TU_12K222C_…)");
             p("The game files are not installed: choose a game image",

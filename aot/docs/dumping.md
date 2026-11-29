@@ -7,26 +7,26 @@ Xbox 360. This page is about copying it from your own disc and console.
 
 | File | Required | What it is |
 | ---- | -------- | ---------- |
-| The game | Yes | The **European** release (title `4541084C`): a disc image `.iso`, a Games on Demand package, or the `default.xex` of an extracted game with its `AO2Game` folder next to it |
-| Title Update 2 | Yes | The file `TU_12K222C_0000004000000.00000000000G1` |
+| The game | Yes | The **European** release (title `4541084C`) or **USA** release (title `454107F8`): a disc image `.iso`, a Games on Demand package, or the `default.xex` of an extracted game with its `AO2Game` folder next to it |
+| Title Update 2 | Yes | Europe: `TU_12K222C_0000004000000.00000000000G1`. USA: `TU_12K21VO_0000004000000.00000000000G1`. |
 | DLC | No | Veteran Map Pack and SSC Challenge: Versus Mode Pack 1 packages. They can also be added later: Settings → Advanced → Game files and DLC |
 
-Archives (`.zip`, `.7z`, `.rar`) are not read: extract them first. Other regions are not supported, see the
-[FAQ](../../README.md#faq).
+Extract archives (`.zip`, `.7z`, `.rar`) before choosing the files. For USA, use a release that includes `armyoftworecomp_usa.exe`.
 
 The launcher checks the files itself when you install them, so you cannot get this wrong silently. To check by hand,
 the SHA-1 of the extracted files must be:
 
-| File | SHA-1 |
-| ---- | ----- |
-| `default.xex` | `ca5c53e21b93ca2a3391fe0b1a190ee954ac6d66` |
-| `default.xexp` (the only file inside the Title Update 2 package) | `a1347695439c0f14dda26dc9bf33eb1ead2b78e0` |
+| File | Europe SHA-1 | USA SHA-1 |
+| ---- | ------------ | -------- |
+| `default.xex` | `ca5c53e21b93ca2a3391fe0b1a190ee954ac6d66` | `0228895185eb2f1750c4b729f6cb73c36e82816a` |
+| `default.xexp` (from the Title Update 2 package) | `a1347695439c0f14dda26dc9bf33eb1ead2b78e0` | `6835aeb44196ea2d5b4a85115f3431fbb13c9ecc` |
 
 ## Where the files are on the console
 
 | File | Path |
 | ---- | ---- |
-| Title Update 2 | `Content\0000000000000000\4541084C\000B0000`, or in the system cache as a file whose name starts with `TU_12K222C` |
+| Title Update 2 (Europe) | `Content\0000000000000000\4541084C\000B0000`, or in the system cache as a file whose name starts with `TU_12K222C` |
+| Title Update 2 (USA) | `Content\0000000000000000\454107F8\000B0000`, or in the system cache as a file whose name starts with `TU_12K21VO` |
 | DLC | `Content\0000000000000000\454107F8\00000002` |
 
 ## Copying them

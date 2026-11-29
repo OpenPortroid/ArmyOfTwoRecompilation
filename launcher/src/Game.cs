@@ -18,6 +18,8 @@ namespace AO2Launcher
     static class Game
     {
         public const string ExeName = "armyoftworecomp.exe";
+        public const string UsaExeName = "armyoftworecomp_usa.exe";
+        public const string UsaCompatExeName = "armyoftworecomp_usa_compat.exe";
         // The same game built for x86-64-v2 (ExeName needs AVX2, x86-64-v3): the release's avx1-version.aot,
         // unpacked next to ExeName by Updates.InstallAvx1.
         public const string CompatExeName = "armyoftworecomp_compat.exe";
@@ -71,7 +73,9 @@ namespace AO2Launcher
             try
             {
                 return Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ExeName)).Length > 0 ||
-                    Process.GetProcessesByName(Path.GetFileNameWithoutExtension(CompatExeName)).Length > 0;
+                    Process.GetProcessesByName(Path.GetFileNameWithoutExtension(CompatExeName)).Length > 0 ||
+                    Process.GetProcessesByName(Path.GetFileNameWithoutExtension(UsaExeName)).Length > 0 ||
+                    Process.GetProcessesByName(Path.GetFileNameWithoutExtension(UsaCompatExeName)).Length > 0;
             }
             catch
             {
@@ -135,6 +139,7 @@ namespace AO2Launcher
 
         // Which release CompatExeName next to it was unpacked from (Updates.InstallAvx1).
         public const string CompatVersionName = "armyoftworecomp_compat.version";
+        public const string UsaCompatVersionName = "armyoftworecomp_usa_compat.version";
 
         // The AVX1 build is the one to run: the CPU has no AVX2, or the player chose it ("avx1": co-op with a
         // partner whose CPU has none - both must run the same build).
@@ -149,8 +154,9 @@ namespace AO2Launcher
             try
             {
                 string dir = Path.GetDirectoryName(exe);
-                string version = Path.Combine(dir, CompatVersionName);
-                return File.Exists(Path.Combine(dir, CompatExeName)) && File.Exists(version) &&
+                bool usa = Installer.IsUsa(dir);
+                string version = Path.Combine(dir, usa ? UsaCompatVersionName : CompatVersionName);
+                return File.Exists(Path.Combine(dir, usa ? UsaCompatExeName : CompatExeName)) && File.Exists(version) &&
                     File.ReadAllText(version).Trim() == Updates.Current;
             }
             catch
@@ -162,7 +168,12 @@ namespace AO2Launcher
         // The program to run for the game found at exe: in AVX1 mode the compat build next to it.
         public static string RunExe(string exe, Settings s)
         {
-            return Avx1Mode(s) ? Path.Combine(Path.GetDirectoryName(exe), CompatExeName) : exe;
+            string dir = Path.GetDirectoryName(exe);
+            if (Installer.IsUsa(dir))
+            {
+                return Path.Combine(dir, Avx1Mode(s) ? UsaCompatExeName : UsaExeName);
+            }
+            return Avx1Mode(s) ? Path.Combine(dir, CompatExeName) : exe;
         }
 
         static string Flag(string name, bool on)
@@ -383,7 +394,13 @@ namespace AO2Launcher
 
         public static Process Start(string exe, Settings s, string hostIp)
         {
-            var psi = new ProcessStartInfo(RunExe(exe, s), CommandLine(s, hostIp))
+            string args = CommandLine(s, hostIp);
+            string dir = Path.GetDirectoryName(exe);
+            if (s["install_dir"].Length == 0 && Installer.IsUsa(dir))
+            {
+                args = Quote("--game_data_root=" + Installer.AssetsDir(dir)) + " " + args;
+            }
+            var psi = new ProcessStartInfo(RunExe(exe, s), args)
             {
                 WorkingDirectory = Path.GetDirectoryName(exe),
                 UseShellExecute = false,
@@ -468,7 +485,7 @@ namespace AO2Launcher
             cmd.AppendFormat("netsh advfirewall firewall delete rule name=\"{0}\" >nul 2>&1", FirewallRule);
             cmd.AppendFormat(" & netsh advfirewall firewall add rule name=\"{0}\" dir=in action=allow program=\"{1}\" enable=yes profile=any",
                 FirewallRule, exe);
-            foreach (string other in new[] { CompatExeName, LobbyServerName })
+            foreach (string other in new[] { CompatExeName, UsaExeName, UsaCompatExeName, LobbyServerName })
             {
                 string path = Path.Combine(dir, other);
                 if (File.Exists(path))

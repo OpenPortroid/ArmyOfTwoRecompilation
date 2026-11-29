@@ -12,7 +12,7 @@ namespace AO2Launcher
     // the launcher's: the game writes them, in every language, to the shared cache
     // (Documents\armyoftworecomp_tu2\cache\achievements: catalog.tsv, icons\<image>.png) when it starts
     // (aot\src\achievements.cpp). What a profile has unlocked is in its own user data folder:
-    // achievements\4541084C.toml, [unlocked.<id>] with the time as a FILETIME.
+    // achievements\<titleId>.toml, [unlocked.<id>] with the time as a FILETIME.
     static class Achievements
     {
         public sealed class Entry
@@ -76,17 +76,17 @@ namespace AO2Launcher
             return b;
         }
 
-        static string UnlocksPath(string profile)
+        static string UnlocksPath(string profile, string titleId)
         {
-            return Path.Combine(Profiles.Root(profile), "achievements", "4541084C.toml");
+            return Path.Combine(Profiles.Root(profile), "achievements", titleId + ".toml");
         }
 
         // Locks every achievement of a profile again: its unlocks file goes. False when it could not be deleted.
-        public static bool Reset(string profile)
+        public static bool Reset(string profile, string titleId)
         {
             try
             {
-                string path = UnlocksPath(profile);
+                string path = UnlocksPath(profile, titleId);
                 if (File.Exists(path))
                 {
                     File.Delete(path);
@@ -104,10 +104,10 @@ namespace AO2Launcher
         }
 
         // The ids a profile has unlocked, with when.
-        static Dictionary<int, DateTime> Unlocks(string profile)
+        static Dictionary<int, DateTime> Unlocks(string profile, string titleId)
         {
             var map = new Dictionary<int, DateTime>();
-            string path = UnlocksPath(profile);
+            string path = UnlocksPath(profile, titleId);
             if (!File.Exists(path))
             {
                 return map;
@@ -148,7 +148,7 @@ namespace AO2Launcher
 
         // The achievements in the launcher's language with a profile's unlocks; empty when the game has not
         // written them yet.
-        public static List<Entry> Load(string profile)
+        public static List<Entry> Load(string profile, string titleId)
         {
             var list = new List<Entry>();
             string catalog = Path.Combine(Dir, "catalog.tsv");
@@ -198,7 +198,7 @@ namespace AO2Launcher
             {
                 return new List<Entry>();
             }
-            Dictionary<int, DateTime> unlocks = Unlocks(profile);
+            Dictionary<int, DateTime> unlocks = Unlocks(profile, titleId);
             foreach (Entry e in list)
             {
                 string[] en;
@@ -262,7 +262,7 @@ namespace AO2Launcher
             achRecent = new List<Bitmap>();
             achievementRows.Add(Toggle("Unlock notices", "ach_notices",
                 "Show an in-game notice with a sound when an achievement unlocks. When off, achievements still unlock, just silently."));
-            List<Achievements.Entry> all = Achievements.Load(S["profile"]);
+            List<Achievements.Entry> all = Achievements.Load(S["profile"], Installer.TitleId(GameDir));
             if (all.Count == 0)
             {
                 achievementRows.Add(new Row
@@ -338,7 +338,7 @@ namespace AO2Launcher
                         ShowToast(L.T("Close the game first."), true);
                         return;
                     }
-                    bool ok = Achievements.Reset(id);
+                    bool ok = Achievements.Reset(id, Installer.TitleId(GameDir));
                     RefreshAchievements();
                     LayoutRows();
                     ShowToast(L.T(ok ? "Achievements reset" : "Could not reset the achievements"), !ok);
