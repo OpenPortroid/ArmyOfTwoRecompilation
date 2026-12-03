@@ -2364,9 +2364,14 @@ namespace ao2::ea
         home = {ao2::router::Kind::kDirect, ip};
       }
     }
-    // Starting the executable directly in Steam mode should still allow hosting.
-    if (home.kind == ao2::router::Kind::kNone && NetMode() == "steam" && StartServer(false))
+    // The local router can serve this game's lobby in process. The public
+    // listeners are only needed by other LAN players.
+    if (home.kind == ao2::router::Kind::kNone && host.empty())
     {
+      if (!server && NetMode() == "steam")
+      {
+        StartServer(false);
+      }
       home = {ao2::router::Kind::kOwn, 0};
     }
     std::string bind = rex::cvar::GetFlagByName("net_bind_ip");

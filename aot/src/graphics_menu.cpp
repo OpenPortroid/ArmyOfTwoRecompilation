@@ -1937,6 +1937,29 @@ namespace ao2::gfxmenu
   }
 } // namespace ao2::gfxmenu
 
+// OnlineProfileSettings::GetProfileSettingValueInt(this, id, out).
+// Use the runtime's virtual HDD when an Army of Two profile still has the
+// console's unset storage selection. The campaign checks the profile setting,
+// independently of the online subsystem's device selector.
+extern "C" REX_FUNC(__imp__sub_82669270);
+extern "C" REX_FUNC(sub_82669270)
+{
+  constexpr uint32_t kSelectedDeviceId = 308; // AO2ProfileSettings.SelectedDeviceID
+  const uint32_t profile = ctx.r3.u32;
+  const uint32_t id = ctx.r4.u32;
+  const uint32_t out = ctx.r5.u32;
+  __imp__sub_82669270(ctx, base);
+  if (id == kSelectedDeviceId && (!ctx.r3.u32 || int32_t(LoadU32(base, out)) <= 0))
+  {
+    const uint32_t profile_class = ao2::ue3::FindClass(base, "AO2ProfileSettings");
+    if (profile_class && ao2::ue3::IsA(base, profile, profile_class))
+    {
+      StoreU32(base, out, 1); // The SDK's virtual HDD, also chosen by its device selector.
+      ctx.r3.u64 = 1;
+    }
+  }
+}
+
 // OnlineSubsystemLive::ShowDeviceSelectionUI(this, user, size needed, force).
 extern "C" REX_FUNC(__imp__sub_82AF8380);
 extern "C" REX_FUNC(sub_82AF8380)

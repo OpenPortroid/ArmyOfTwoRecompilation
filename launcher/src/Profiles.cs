@@ -362,7 +362,7 @@ namespace AO2Launcher
         // version's default_checkpoint.sav) of any player; its first string is the level, e.g. 05_map_world.
         static string CheckpointMap(string root, string titleId)
         {
-            FileInfo newest = null;
+            var candidates = new List<FileInfo>();
             foreach (string user in Directory.GetDirectories(root))
             {
                 string xuid = Path.GetFileName(user);
@@ -378,28 +378,33 @@ namespace AO2Launcher
                     {
                         continue;
                     }
-                    foreach (FileInfo f in new DirectoryInfo(dir).GetFiles())
-                    {
-                        if (newest == null || f.LastWriteTimeUtc > newest.LastWriteTimeUtc)
-                        {
-                            newest = f;
-                        }
-                    }
-                    break; // the TU2 save if there is one
+                    candidates.AddRange(new DirectoryInfo(dir).GetFiles());
                 }
             }
-            if (newest == null)
+            candidates.Sort((a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
+            foreach (FileInfo file in candidates)
             {
-                return null;
-            }
-            byte[] d = File.ReadAllBytes(newest.FullName);
-            // Find the first "NN_" level name (length-prefixed string).
-            string text = Encoding.ASCII.GetString(d);
-            for (int i = 0; i + 3 < text.Length; i++)
-            {
-                if (char.IsDigit(text[i]) && char.IsDigit(text[i + 1]) && text[i + 2] == '_' && text.IndexOf("_map_", i, Math.Min(8, text.Length - i), StringComparison.Ordinal) == i + 2)
+                string text;
+                try
                 {
-                    return MissionName((text[i] - '0') * 10 + (text[i + 1] - '0'));
+                    text = Encoding.ASCII.GetString(File.ReadAllBytes(file.FullName));
+                }
+                catch (IOException)
+                {
+                    continue; // An autosave may be replaced while the launcher reads it.
+                }
+                // Find the first known "NN_" level name (length-prefixed string).
+                for (int i = 0; i + 8 <= text.Length; i++)
+                {
+                    if (char.IsDigit(text[i]) && char.IsDigit(text[i + 1]) &&
+                        string.CompareOrdinal(text, i + 2, "_map_", 0, 5) == 0)
+                    {
+                        string mission = MissionName((text[i] - '0') * 10 + (text[i + 1] - '0'));
+                        if (mission != null)
+                        {
+                            return mission;
+                        }
+                    }
                 }
             }
             return null;

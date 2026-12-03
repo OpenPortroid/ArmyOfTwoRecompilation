@@ -488,9 +488,25 @@ namespace ao2::lang
       return out;
     }
 
+    // The disc localization predates the Veteran Map Pack. Some of the
+    // mission selectors look up these keys in the active disc language.
+    std::string VeteranMissionNames(std::string_view code)
+    {
+      std::string kiev = code == "de" ? "Kiew" : code == "fr" ? "Kyiv" : "Kiev";
+      std::string miami = code == "de" ? "Miami (Alternatives Ende)"
+                          : code == "fr" ? "Miami (fin alternative)"
+                          : code == "es" ? "Miami (final alternativo)"
+                          : code == "it" ? "Miami (finale alternativo)"
+                                         : "Miami Alternate Ending";
+      return "\n[MapNames]\nKiev=" + kiev + "\nMiami_Alternate=" + miami +
+             "\n[Mission7 UIDataProvider_AO2Maps]\nFriendlyName=\"" + kiev +
+             "\"\n[Mission8 UIDataProvider_AO2Maps]\nFriendlyName=\"" + miami + "\"\n";
+    }
+
     // Coalesced.<lang> with the new names in `code`; each file keeps its size
     // (Xbox360TOC.txt, as keyboard_prompts' rewrite): as it was when they do not fit.
-    std::string RenameMenusInCoalesced(const std::string &data, std::string_view code, int &renamed)
+    std::string RenameMenusInCoalesced(const std::string &data, std::string_view code,
+                                      bool veteran_maps, int &renamed)
     {
       if (data.size() < 4)
         return data;
@@ -512,7 +528,25 @@ namespace ao2::lang
                       str.find("[Shell_Versus]") != std::string_view::npos);
         int here = 0;
         std::string text = menus ? RenameMenus(std::string(str.substr(0, bytes - 1)), code, here) : std::string();
-        if (here && text.size() <= bytes - 1)
+        const bool add_missions = veteran_maps && menus && str.find("[MapNames]") != std::string_view::npos &&
+                                  str.find("Miami_Alternate=") == std::string_view::npos;
+        if (add_missions)
+        {
+          text += VeteranMissionNames(code);
+          // Reclaim space from blank lines and comments to retain the TOC size.
+          for (size_t start = 0; start < text.size() && text.size() >= bytes;)
+          {
+            size_t end = text.find('\n', start);
+            if (end == std::string::npos)
+              break;
+            std::string line = Trim(std::string_view(text).substr(start, end - start));
+            if (line.empty() || line.front() == ';')
+              text.erase(start, end - start + 1);
+            else
+              start = end + 1;
+          }
+        }
+        if ((here || add_missions) && text.size() <= bytes - 1)
         {
           text.resize(bytes - 1, '\n');
           out += text;
@@ -521,7 +555,7 @@ namespace ao2::lang
         }
         else
         {
-          if (here)
+          if (here || add_missions)
             REXLOG_WARN("game_language: the menu names do not fit, kept as they are");
           out += str;
         }
@@ -654,6 +688,16 @@ namespace ao2::lang
     if (!fs::is_directory(source, ec))
       return;
     fs::create_directories(target, ec);
+    bool veteran_maps = false;
+    for (const auto &package : fs::directory_iterator(ao2::dlc::Dir(), ec))
+    {
+      if (fs::is_regular_file(package.path() / "DLC3__AO2Game.int", ec))
+      {
+        veteran_maps = true;
+        break;
+      }
+    }
+    ec.clear();
 
     // The overlay replaces the whole folder: every file of it is there.
     int rewritten = 0, renamed_menus = 0;
@@ -680,7 +724,7 @@ namespace ao2::lang
           {"coalesced.esn", "es"}, {"coalesced.ita", "it"}};
       for (const auto &[file_name, code] : kMenuLanguages)
         if (lower == file_name && !(english && own))
-          data = RenameMenusInCoalesced(data, code, renamed_menus);
+          data = RenameMenusInCoalesced(data, code, veteran_maps, renamed_menus);
 
       fs::path out = target / name;
       std::string existing;
@@ -702,7 +746,7 @@ namespace ao2::lang
     ec.clear();
     if (own ? OwnContent(ao2::dlc::Dir(), overlays, *own, own_dir) != 0
             : std::strcmp(Code(), "en") == 0 && RenameMenusInContent(ao2::dlc::Dir(), overlays) != 0)
-      rex::cvar::SetFlagByName("content_overlay_root", overlays.string());
+      rex::cvar::SetFlagByName("content_overlay_root", rex::path_to_utf8(overlays));
 
     auto device = std::make_unique<rex::filesystem::HostPathDevice>(kMount, target, true);
     if (!device->Initialize() || !runtime->file_system()->RegisterDevice(std::move(device)))
