@@ -36,6 +36,7 @@
 #include "game_patches.h"
 #include "cutscene_skip.h"
 #include "log_files.h"
+#include "log_retention.h"
 #include "mouse_aim.h"
 #include "ui_text.h"
 #include "utils.h"
@@ -88,6 +89,7 @@ public:
   void OnPostSetup() override
   {
     utils::LoadSettingsFiles();
+    rex::cvar::SetFlagByName("log_to_files", "true");
     // The logs folder: what it is and what to send with a bug report
     // (logs\README.txt, log_files.h). With log files off nothing is written.
     ao2::WriteLogsReadme();
@@ -179,6 +181,14 @@ public:
 #ifdef REXGLUE_ENABLE_PERF_COUNTERS
     rex::perf::FlushCsv();
 #endif
+  }
+
+  void OnConfigureLogging(rex::LogConfig &config) override
+  {
+    // Existing settings may contain the old default (false).
+    rex::cvar::SetFlagByName("log_to_files", "true");
+    ao2::PruneOldLogs(config.log_dir);
+    if (std::filesystem::path("logs") != config.log_dir) ao2::PruneOldLogs("logs");
   }
 
   void OnConfigurePaths(rex::PathConfig &paths) override
