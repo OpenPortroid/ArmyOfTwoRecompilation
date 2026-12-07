@@ -1,7 +1,7 @@
 // log_files.h - The port's own log files: logs\<area>\<name> under the game folder.
 //
-// One setting turns every log file off: log_to_files (SDK cvar, category
-// "Log", settings/hardware.toml; default false). It also covers the SDK's
+// File logging uses log_to_files (SDK cvar, category
+// "Log", settings/hardware.toml; enabled by default). It also covers the SDK's
 // logs (logs\armyoftworecomp_NNN.log, logs\net.log, logs\krnl.log) and the
 // launcher's (logs\launcher.log). Read when a log is first opened, so a
 // change applies after a restart.
@@ -206,10 +206,9 @@ namespace ao2
                  "launcher.log is the launcher's own log, when the launcher sits next to the\n"
                  "game.\n"
                  "\n"
-                 "For a bug report: run the game with --log_to_files=true (the launcher's\n"
-                 "Settings > Advanced > Extra arguments), play until the problem happens, then\n"
+                 "For a bug report: play until the problem happens, then\n"
                  "send this whole folder. Crash reports (crash_*.txt and .dmp) stay next to the\n"
-                 "exe: send them too. Nothing here is written while log_to_files is off.\n"
+                 "exe: send them too.\n"
                  "\n"
                  "Written %04d-%02d-%02d %02d:%02d:%02d.\n",
                  local.tm_year + 1900, local.tm_mon + 1, local.tm_mday, local.tm_hour, local.tm_min, local.tm_sec);

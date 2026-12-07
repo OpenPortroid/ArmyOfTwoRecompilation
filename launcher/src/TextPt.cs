@@ -594,6 +594,32 @@ namespace AO2Launcher
             p("Kiev", "Kiev");
             p("Miami (alternate ending)", "Miami (final alternativo)");
 
+            p("The collected diagnostics exceed the upload limit. Try without the dump.", "Os dados de diagnóstico excedem o limite de envio. Tente sem o dump.");
+            // Problem and crash reports.
+            p("Report a problem", "Relatar um problema");
+            p("REPORT A PROBLEM", "RELATAR PROBLEMA");
+            p("REPORT", "RELATAR");
+            p("Send a problem report with recent logs and optional crash dumps.", "Enviar um relatório com logs recentes e, opcionalmente, dumps de falha.");
+            p("The game closed unexpectedly", "O jogo foi fechado inesperadamente");
+            p("Problem type:", "Tipo de problema:");
+            p("Other problem", "Outro problema");
+            p("Crash", "Falha");
+            p("Freeze", "Travamento");
+            p("Network", "Rede");
+            p("Graphics", "Gráficos");
+            p("Audio", "Áudio");
+            p("Installation", "Instalação");
+            p("Describe what happened (optional). Recent game and launcher logs will be collected automatically.", "Descreva o problema (opcional). Os logs recentes do jogo e do launcher serão coletados automaticamente.");
+            p("Include this crash dump, if available", "Incluir o dump desta falha, se disponível");
+            p("Include the latest crash or freeze dump, if available", "Incluir os dumps recentes de falha ou travamento disponíveis");
+            p("Logs and dumps may contain personal information. Dumps can contain fragments of memory. Review your message and send only if you agree. Active reports are kept for 90 days; backups may be retained longer.", "Logs e dumps podem conter dados pessoais e trechos da memória. Ao enviar, você concorda com a transmissão. Os relatórios ativos são mantidos por 90 dias; backups podem ser mantidos por mais tempo.");
+            p("Send report", "Enviar");
+            p("Close report", "Fechar");
+            p("Collecting logs and sending…", "Coletando e enviando logs…");
+            p("Report sent: {0}", "Relatório enviado: {0}");
+            p("Report sent. ID: {0}", "Relatório enviado. ID: {0}");
+            p("Some large or unreadable files were skipped or shortened: {0}", "Alguns arquivos grandes ou ilegíveis foram ignorados ou reduzidos: {0}");
+            p("Could not send. Check your connection and try again.", "Não foi possível enviar. Verifique a conexão e tente novamente.");
             return t;
         }
     }

@@ -437,6 +437,10 @@ namespace
     }
     char name[64], path[80];
     StampedName(name, sizeof(name), "crash");
+    // Include the process ID so concurrent game instances cannot overwrite one
+    // another's reports and the launcher can associate a crash with a run.
+    size_t used = std::strlen(name);
+    std::snprintf(name + used, sizeof(name) - used, "_pid%lu", GetCurrentProcessId());
     std::snprintf(path, sizeof(path), "%s.dmp", name);
     bool dumped = WriteDump(path, exception);
     std::snprintf(path, sizeof(path), "%s.txt", name);

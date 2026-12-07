@@ -89,3 +89,9 @@ the window to a file without showing it; `--probe=<file>` runs the host search a
 `--pretend-version=<ver>` makes the launcher think it is version `<ver>`, to test the update against the real GitHub;
 `--self-update=<log>` downloads and installs the latest release over this package without the window;
 `--update-ui=downloading|installing|failed[:<0..1>]` (with `--snapshot --latest=<tag>`) draws the update window in that state.
+
+## Problem reports
+
+Use **Report a problem** on the main screen or Settings → Advanced. Add an optional message and choose whether to include the latest crash and hang dumps; Send report collects recent game and launcher logs and uploads the report to OpenPortroid over HTTPS. Logs and dumps may contain personal data. Large or unreadable files may be skipped or shortened to fit the upload limit; the result reports how many. The report ID can be shared with the support team.
+
+When a game launched from this launcher crashes, a separate watcher offers to send a crash report even if the launcher was closed. If the watcher could not show it, the next launcher start recovers available crash reports. A game launched directly is checked for its crash file at the next launcher start. No report is sent until the player chooses Send report.

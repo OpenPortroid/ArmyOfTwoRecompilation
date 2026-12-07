@@ -1895,6 +1895,12 @@ namespace AO2Launcher
                 },
                 new Row
                 {
+                    Kind = RowKind.Button, Label = "Report a problem", ButtonText = () => "REPORT",
+                    Click = () => ProblemReport.Open(this, gameExe, "aot1", Updates.Current),
+                    Desc = "Send a problem report with recent logs and optional crash dumps."
+                },
+                new Row
+                {
                     Kind = RowKind.Button, Label = "Game folder", ButtonText = () => "OPEN",
                     Click = () =>
                     {
@@ -2515,6 +2521,7 @@ namespace AO2Launcher
                 System.Diagnostics.Process game = Game.Start(gameExe, S, host);
                 if (game != null)
                 {
+                    CrashMonitor.Track(game, gameExe, Updates.Current, S["language"]);
                     Playtime.Track(game.Id, S["profile"]);
                 }
             }
@@ -3330,6 +3337,8 @@ namespace AO2Launcher
                 pn = L.F("{0} · up-to-date", pn);
             }
             Chip(g, pn, W - 104, 22, UpdateAvailable ? Accent : PaperHi, "version", OpenReleases);
+            Chip(g, L.T("REPORT A PROBLEM"), W - 104, 50, PaperHi, "report",
+                 () => ProblemReport.Open(this, gameExe, "aot1", Updates.Current));
         }
 
         // The update window: over the art, the rest of the main screen dimmed and not clickable.
@@ -3763,6 +3772,8 @@ namespace AO2Launcher
         [STAThread]
         static void Main()
         {
+            string crashWatch = Environment.GetCommandLineArgs().Where(a => a.StartsWith("--crash-watch=")).Select(a => a.Substring(14)).FirstOrDefault();
+            if (crashWatch != null) { CrashMonitor.Watch(crashWatch); return; }
             // The play time tracker (Playtime.Track): no window, nothing else.
             string trackPid = null, trackProfile = "", trackStore = null;
             foreach (string a in Environment.GetCommandLineArgs())
@@ -3974,6 +3985,8 @@ namespace AO2Launcher
                 form.Snapshot(snap, t, sl, scr, opt("ask"));
                 return;
             }
+            var recoverySettings = new Settings();
+            CrashMonitor.Recover(Game.Find(recoverySettings), Updates.Current, recoverySettings["language"]);
             Application.Run(form);
         }
     }
