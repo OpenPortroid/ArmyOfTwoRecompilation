@@ -3317,6 +3317,10 @@ namespace AO2Launcher
 
             // Top right, up to the window's buttons: the version (click: every release with its patch notes).
             string pn = "v" + Updates.Current;
+            if (gameEdition != null)
+            {
+                pn += " · " + gameEdition;
+            }
             if (UpdateAvailable)
             {
                 pn = L.F("{0} · update available: {1}", pn, "v" + latest.Version);

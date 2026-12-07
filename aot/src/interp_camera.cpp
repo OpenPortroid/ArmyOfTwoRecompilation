@@ -37,11 +37,10 @@
 // (ao2_interp_captures): their ViewMatrix (+160) is replaced and the
 // capture is put into the scene again, as UpdateTransform does. Captures
 // of other views (the partner's camera) do not match the player's view and
-// are left alone. Their ProjMatrix (+224, made from the game's FOV +132 by
-// sub_8289DC00 whenever the capture is put into the scene) gets the drawn
-// view's FOV and lens shift (fov.cpp Projection), or with ao2_fov the
-// highlighted objects were off the objects in the view. Done at the end of
-// CalcSceneView: the FOV is taken after the view point. In split-screen each
+// are left alone. The finished FSceneView provides both the view matrix and
+// the screen-space projection coefficients. The capture keeps its own depth
+// range. Done at the end of CalcSceneView, once both matrices are available.
+// In split-screen each
 // player has a capture of its own: one belongs to the player whose view the
 // game placed it at (Capture::player), or every capture was put on the view
 // made last and the first player's GPS showed the second player's camera.
@@ -59,6 +58,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdio>
@@ -106,6 +106,11 @@ namespace
   constexpr uint32_t kComponentScene = 72;
   constexpr uint32_t kCaptureViewMatrix = 160;
   constexpr uint32_t kCaptureProjMatrix = 224;
+  constexpr uint32_t kSceneViewMatrix = 64;
+  constexpr uint32_t kSceneViewProjection = 128;
+  // X/Y scales and lens shifts in a row-vector perspective matrix.
+  constexpr uint32_t kScreenProjectionOffsets[] = {0, 20, 32, 36};
+  using ScreenProjection = std::array<float, std::size(kScreenProjectionOffsets)>;
   constexpr uint32_t kSceneAddCapture = 32;    // scene vtable: (scene, component)
   constexpr uint32_t kSceneRemoveCapture = 36; // scene vtable: (scene, component)
   // A capture the game has not moved for this many steps is forgotten.
@@ -142,6 +147,7 @@ namespace
     // The player's pawn on that step (the orbit's centre).
     uint32_t pawn = 0;
     float pawn_location[3] = {};
+    float sim_matrix[16] = {}; // before camera shake is removed
   };
 
   // The views of one local player at its last two steps.
@@ -162,9 +168,7 @@ namespace
     bool follows = false;  // it shows the view of `player`
     uint32_t player = 0;   // the local player
     float ours[16] = {};
-    // The drawn projection against the game's (fov::Projection) that
-    // sub_8289DC00 gives it.
-    float keep = 1.0f, shift_x = 0.0f, shift_y = 0.0f;
+    ScreenProjection projection{};
   };
   Capture g_captures[8];
 
@@ -188,9 +192,8 @@ namespace
   struct CaptureViews
   {
     bool set = false;
-    bool moved = false;
-    bool has_prev = false;
-    float sim[16], prev[16], drawn[16];
+    float sim[16];
+    const float *prev = nullptr;
   };
   thread_local CaptureViews t_capture_views;
 
@@ -409,28 +412,25 @@ namespace
     std::fflush(f);
   }
 
-  void CaptureProjLog(const Capture &c)
-  {
-    if (REXCVAR_GET(ao2_interp_debug) == 0 || !InterpLog())
-    {
-      return;
-    }
-    std::fprintf(InterpLog(), "capture %08X keep %.4f shift %.4f %.4f\n", c.component, c.keep, c.shift_x,
-                 c.shift_y);
-  }
-
-  // Puts the scene captures that show the player's view onto the drawn view.
-  // `sim` / `sim_prev` = the view matrices of the step (and the one before,
-  // or null), `drawn` = the drawn view, `moved` = it differs from the step's.
+  // Match a capture against the simulation camera and draw it from the same
+  // view as the player's main pass.
   void UpdateCaptures(PPCContext &ctx, uint8_t *base, uint32_t player, const float sim[16], const float *sim_prev,
-                      const float drawn[16], bool moved)
+                      uint32_t scene_view)
   {
     if (!REXCVAR_GET(ao2_interp_captures))
     {
       return;
     }
-    float keep, shift_x, shift_y;
-    ao2::fov::Projection(keep, shift_x, shift_y);
+    float drawn[16];
+    for (int i = 0; i < 16; i++)
+    {
+      drawn[i] = LoadF32(base, scene_view + kSceneViewMatrix + 4 * i);
+    }
+    ScreenProjection projection;
+    for (size_t i = 0; i < projection.size(); i++)
+    {
+      projection[i] = LoadF32(base, scene_view + kSceneViewProjection + kScreenProjectionOffsets[i]);
+    }
     static int32_t attached_offset = -1;
     static uint32_t attached_mask = 0;
     if (attached_offset < 0 &&
@@ -481,24 +481,17 @@ namespace
       {
         continue;
       }
-      // The drawn view is the step's and the game's own matrix is in place:
-      // the view stays.
-      const float *view = !moved && !is_ours ? m : drawn;
-      bool same_proj = c.keep == keep && c.shift_x == shift_x && c.shift_y == shift_y;
-      if (std::memcmp(m, view, sizeof(m)) == 0 && same_proj)
+      if (std::memcmp(m, drawn, sizeof(m)) == 0 && c.projection == projection)
       {
         continue;
       }
       for (int i = 0; i < 16; i++)
       {
-        StoreF32(base, c.component + kCaptureViewMatrix + 4 * i, view[i]);
+        StoreF32(base, c.component + kCaptureViewMatrix + 4 * i, drawn[i]);
       }
-      std::memcpy(c.ours, view, sizeof(c.ours));
+      std::memcpy(c.ours, drawn, sizeof(c.ours));
       c.has_ours = true;
-      c.keep = keep;
-      c.shift_x = shift_x;
-      c.shift_y = shift_y;
-      CaptureProjLog(c);
+      c.projection = projection;
       // As UpdateTransform: out of the scene and in again, so the render
       // thread gets the new matrix and the capture is drawn this frame.
       CallScene(ctx, base, scene, kSceneRemoveCapture, c.component);
@@ -739,12 +732,12 @@ extern "C" REX_FUNC(sub_8284BF18)
   t_capture_views.set = false;
   __imp__sub_8284BF18(ctx, base);
   t_view_player = outer;
-  if (t_capture_views.set)
+  if (t_capture_views.set && ctx.r3.u32)
   {
     const CaptureViews &v = t_capture_views;
-    UpdateCaptures(ctx, base, player, v.sim, v.has_prev ? v.prev : nullptr, v.drawn, v.moved);
-    t_capture_views.set = false;
+    UpdateCaptures(ctx, base, player, v.sim, v.prev, ctx.r3.u32);
   }
+  t_capture_views.set = false;
   ao2::fov::ClearLensShift();
 }
 
@@ -785,29 +778,19 @@ extern "C" REX_FUNC(sub_82384248)
                  pawn ? LoadF32(base, pawn + 236) : 0.0f, pawn ? int32_t(LoadU32(base, pawn + 244)) : 0);
   }
 
-  // Scene captures of this view (the GPS overlay) follow the drawn view.
-  float drawn_location[3], drawn_rotation[3];
-  bool moved = false;
-  for (int i = 0; i < 3; i++)
-  {
-    drawn_location[i] = LoadF32(base, location + 4 * i);
-    drawn_rotation[i] = LoadF32(base, rotation + 4 * i);
-    moved = moved || drawn_location[i] != sim_location[i] || drawn_rotation[i] != sim_rotation[i];
-  }
+  // Remember the untouched simulation camera for GPS capture matching.
   CaptureViews &v = t_capture_views;
   ViewMatrix(sim_location, sim_rotation, v.sim);
-  ViewMatrix(drawn_location, drawn_rotation, v.drawn);
-  v.has_prev = false;
+  v.prev = nullptr;
   if (On())
   {
-    const PlayerViews &p = Views(t_view_player);
+    PlayerViews &p = Views(t_view_player);
+    std::memcpy(p.cur.sim_matrix, v.sim, sizeof(v.sim));
     if (p.prev.has_location)
     {
-      ViewMatrix(p.prev.location, p.prev.rotation, v.prev);
-      v.has_prev = true;
+      v.prev = p.prev.sim_matrix;
     }
   }
-  v.moved = moved;
   v.set = true;
 }
 
@@ -863,9 +846,7 @@ extern "C" REX_FUNC(sub_82894AE8)
 
 // USceneCapture2DComponent's projection (component): ProjMatrix from the
 // game's FieldOfView, on every AddCapture (the probe, sub_828B6118). A
-// capture of the player's view gets the drawn one: clip x and y scaled,
-// then the lens shift (row vectors: M[2][0] / M[2][1] add to clip x / y per
-// unit of depth, as aspect_ratio.cpp does for the player's view).
+// capture of the player's view copies the main view's clip X/Y projection.
 extern "C" REX_FUNC(__imp__sub_8289DC00);
 extern "C" REX_FUNC(sub_8289DC00)
 {
@@ -881,13 +862,13 @@ extern "C" REX_FUNC(sub_8289DC00)
     {
       continue;
     }
-    if (c.follows && (c.keep != 1.0f || c.shift_x != 0.0f || c.shift_y != 0.0f))
+    if (c.follows)
     {
       uint32_t m = component + kCaptureProjMatrix;
-      StoreF32(base, m + 0, LoadF32(base, m + 0) * c.keep);
-      StoreF32(base, m + 20, LoadF32(base, m + 20) * c.keep);
-      StoreF32(base, m + 32, LoadF32(base, m + 32) + c.shift_x);
-      StoreF32(base, m + 36, LoadF32(base, m + 36) + c.shift_y);
+      for (size_t i = 0; i < c.projection.size(); i++)
+      {
+        StoreF32(base, m + kScreenProjectionOffsets[i], c.projection[i]);
+      }
     }
     return;
   }

@@ -178,7 +178,7 @@ endif()
 rexglue_setup_target(armyoftworecomp GPU_PLUGINS xenos)
 if(AO2_USA)
     set_target_properties(armyoftworecomp PROPERTIES OUTPUT_NAME armyoftworecomp_usa)
-    set_property(SOURCE src/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS AO2_USA)
+    set_property(SOURCE src/main.cpp src/lobby_router.cpp APPEND PROPERTY COMPILE_DEFINITIONS AO2_USA)
 endif()
 
 # Cheaper stack accesses in the recompiled code (see src/recomp_memory.h);

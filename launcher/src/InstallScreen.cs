@@ -22,6 +22,7 @@ namespace AO2Launcher
         InstallSource srcGame, srcUpdate;
         readonly List<InstallSource> srcDlc = new List<InstallSource>();
         bool gameOk, updateOk, anyInstalled;
+        string gameEdition;
         int dlcCount;
         int instSel;
         bool installing;
@@ -74,7 +75,7 @@ namespace AO2Launcher
         void RefreshInstalled()
         {
             string dir = GameDir;
-            gameOk = dir != null && Installer.GameInstalled(dir);
+            gameOk = Installer.GameInstalled(dir, out gameEdition);
             updateOk = dir != null && Installer.UpdateInstalled(dir);
             anyInstalled = Installer.AnythingInstalled(dir);
             dlcCount = Installer.InstalledDlcCount(dir);

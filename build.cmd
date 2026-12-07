@@ -34,6 +34,8 @@ if /i "%MODE%"=="gpu" goto gpu
 if /i "%MODE%"=="pdb" goto pdb
 if /i "%MODE%"=="usa" set "MODE=win-amd64-usa" & goto usa
 if /i "%MODE%"=="usa-compat" set "MODE=win-amd64-usa-compat" & goto usa
+if /i "%MODE%"=="win-amd64-usa" goto usa
+if /i "%MODE%"=="win-amd64-usa-compat" goto usa
 if /i "%MODE%"=="compat" goto compat
 if /i "%MODE%"=="exp" goto exp
 if /i "%MODE%"=="pgo-gen" goto pgo_gen
@@ -54,7 +56,10 @@ exit /b 0
 cd /d "%ROOT%aot" || exit /b 1
 cmake --preset %MODE% %EXTRA% || exit /b 1
 cmake --build --preset %MODE% --target armyoftworecomp || exit /b 1
-copy /y "%ROOT%sdk\out\win-amd64\Release\rexruntime.dll" "%ROOT%aot\out\build\%MODE%\" >nul
+rem Use the current port runtime, with Xbox Live emulation and save fixes.
+set "GAME=%ROOT%aot\out\build\%MODE%"
+set "EXTRA="
+call :build_sdk
 exit /b %errorlevel%
 
 :sdk

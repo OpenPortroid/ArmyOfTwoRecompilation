@@ -36,6 +36,7 @@ namespace ao2::router
   namespace
   {
     constexpr uint16_t kFeslPort = 18480;
+    constexpr uint16_t kUsaFeslPort = 18330;
     constexpr uint16_t kTheaterPort = 18485;
     constexpr uint16_t kMessengerPort = 13505;
 
@@ -537,7 +538,7 @@ namespace ao2::router
           }
           int nodelay = 1;
           setsockopt(c, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char *>(&nodelay), sizeof(nodelay));
-          std::thread([c, port]() { Route(c, port); }).detach();
+          std::thread([c, port]() { Route(c, port == kUsaFeslPort ? kFeslPort : port); }).detach();
         }
       }).detach();
       return true;
@@ -633,6 +634,10 @@ namespace ao2::router
                                                                                            : htonl(INADDR_LOOPBACK);
     }
     bool ok = Listen(local, kFeslPort);
+#ifdef AO2_USA
+    // The USA disc uses 18330 for FESL. Route it to the same service as 18480.
+    ok = Listen(local, kUsaFeslPort) && ok;
+#endif
     ok = Listen(local, kTheaterPort) && ok;
     ok = Listen(local, kMessengerPort) && ok;
     {

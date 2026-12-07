@@ -141,10 +141,20 @@ namespace AO2Launcher
 
         public static bool GameInstalled(string gameDir)
         {
+            string editionLabel;
+            return GameInstalled(gameDir, out editionLabel);
+        }
+
+        public static bool GameInstalled(string gameDir, out string editionLabel)
+        {
+            editionLabel = null;
+            if (gameDir == null) return false;
             string assets = AssetsDir(gameDir);
             if (!Directory.Exists(Path.Combine(assets, "AO2Game", "CookedXenon"))) return false;
             Edition edition = DiscEdition(Path.Combine(assets, "default.xex"));
-            return edition != Edition.Unknown && (edition != Edition.Usa || File.Exists(Path.Combine(gameDir, Game.UsaExeName)));
+            if (edition == Edition.Unknown || (edition == Edition.Usa && !File.Exists(Path.Combine(gameDir, Game.UsaExeName)))) return false;
+            editionLabel = edition == Edition.Usa ? "USA" : "EU";
+            return true;
         }
 
         public static bool UpdateInstalled(string gameDir)

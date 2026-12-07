@@ -2,9 +2,8 @@
 //
 // The game finds EA's servers at net_title_server_ip, which is set once at
 // startup to this router's own address (127.0.0.1, or net_bind_ip) and never
-// changes. The router listens there on TCP 18480 (FESL), 18485 (Theater) and
-// 13505 (Messenger) and decides for every connection which lobby server it
-// goes to:
+// changes. The router listens there on TCP 18480 (FESL, also 18330 for the USA
+// disc), 18485 (Theater) and 13505 (Messenger) and routes each connection to:
 //
 // - Own: the server of this process (ea_server.cpp), handed the socket
 //   itself;
