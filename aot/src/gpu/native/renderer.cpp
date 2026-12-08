@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdarg>
@@ -87,6 +88,35 @@ REXCVAR_DEFINE_INT32(ao2_shadow_resolution, 0, "GPU",
                      "game's shadow buffer)");
 REXCVAR_DEFINE_INT32(ao2_post_debug, 0, "Debug",
                      "Post effects: 1 = show the ambient occlusion instead of the scene");
+REXCVAR_DEFINE_BOOL(ao2_hdr_output, false, "GPU",
+                    "Use experimental scRGB output with Windows HDR enabled (restart required)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_paper_white, 200.0, "GPU",
+                      "HDR game brightness in nits (80-400)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_peak, 1000.0, "GPU",
+                      "Peak brightness in nits (80-10000, or 0 to use the active HDR display's peak)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_highlight_strength, 1.0, "GPU",
+                      "Strength of scene-driven HDR highlights (0-1)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_ui_white, 0.0, "GPU", "HDR UI brightness in nits (0 follows game brightness)");
+REXCVAR_DEFINE_STRING(ao2_hdr_tone_mapper, "hdr", "GPU", "HDR tone mapper: hdr or game");
+REXCVAR_DEFINE_STRING(ao2_hdr_scaling, "rgb", "GPU", "Scene highlight scaling: rgb or luminance");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_exposure, 0.0, "GPU", "Scene color grading exposure in stops (-2 to 2)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_gamma, 1.0, "GPU", "Scene color grading gamma (0.75-1.35)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_highlights, 0.0, "GPU", "Highlight brightness (-1 to 1)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_highlight_contrast, 0.0, "GPU", "Highlight contrast (-0.5 to 0.5)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_shadows, 0.0, "GPU", "Shadow brightness (-1 to 1)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_shadow_detail, 0.0, "GPU", "Recover near-black detail from the HDR scene (0-1)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_shadow_contrast, 0.0, "GPU", "Shadow contrast (-0.5 to 0.5)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_contrast, 0.0, "GPU", "Scene contrast (-0.5 to 0.5)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_saturation, 1.0, "GPU", "Scene color saturation (0-2)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_highlight_saturation, 1.0, "GPU", "Highlight color saturation (0-2)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_dechroma, 0.0, "GPU", "Desaturate the brightest highlights (0-1)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_flare, 0.0, "GPU", "Lift near-black game imagery (0-1)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_lut_strength, 1.0, "GPU", "Strength of the gameplay tone curve LUT (0-1)");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_bloom, 1.0, "GPU", "Gameplay bloom contribution (0-2)");
+REXCVAR_DEFINE_STRING(ao2_hdr_grain_type, "perceptual", "GPU", "HDR film grain: perceptual or uniform");
+REXCVAR_DEFINE_DOUBLE(ao2_hdr_film_grain, 0.0, "GPU", "HDR film grain amount (0-1)");
+REXCVAR_DEFINE_STRING(ao2_hdr_tonemap_shader, "auto", "GPU",
+                      "Gameplay tonemap selection: auto, off, or a full 16-digit hexadecimal pixel shader hash");
 REXCVAR_DECLARE(bool, ao2_native_gpu_vsync);
 REXCVAR_DECLARE(int32_t, ao2_native_gpu_small_target_width);
 REXCVAR_DECLARE(bool, ao2_native_gpu_capture_draws);
@@ -173,6 +203,34 @@ void main(triangle XeVertexOut v[3], inout TriangleStream<XeVertexOut> s) {
 }
 )";
 
+    constexpr DXGI_FORMAT kSdrOutputFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+    constexpr DXGI_FORMAT kHdrOutputFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    constexpr DXGI_COLOR_SPACE_TYPE kHdrColorSpace = DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
+
+    // This layout is shared with the blit shader's root constants.
+    struct BlitConstants
+    {
+      float uv_scale[2];
+      uint32_t swap_red_blue;
+      float white_scale;
+      float peak_scale, highlight_strength, scene_exposure, ui_white_scale;
+      float exposure, gamma, highlights, shadows;
+      float contrast, highlight_contrast, shadow_contrast, saturation;
+      float highlight_saturation, dechroma, flare, film_grain;
+      uint32_t tone_mapper, scaling, grading_flags, grain_frame;
+      float shadow_detail;
+    };
+    static_assert(sizeof(BlitConstants) == 25 * sizeof(uint32_t));
+
+    // Windows scRGB uses linear Rec.709 with 1.0 corresponding to 80 nits.
+    const char kScRgbShader[] = R"(
+float3 ToScRgb(float3 encoded, float white_scale) {
+  float3 lo = encoded / 12.92;
+  float3 hi = pow(abs((encoded + 0.055) / 1.055), 2.4);
+  return lerp(lo, hi, step(0.04045, encoded)) * white_scale;
+}
+)";
+
     // Fullscreen triangle sampling the [0, uv_scale] part of the source, then
     // the guest display gamma ramp (256-entry DC_LUT table, 10 bits per
     // component: blue 0:9, green 10:19, red 20:29), interpolated because the
@@ -182,23 +240,141 @@ void main(triangle XeVertexOut v[3], inout TriangleStream<XeVertexOut> s) {
     const char kBlitShader[] = R"(
 Texture2D t : register(t0);
 SamplerState smp : register(s0);
-cbuffer c : register(b0) { float2 uv_scale; uint swap_red_blue; };
+cbuffer c : register(b0) {
+  float2 uv_scale; uint swap_red_blue; float white_scale;
+  float peak_scale; float highlight_strength; float scene_exposure; float ui_white_scale;
+  float grading_exposure; float grading_gamma; float highlights; float shadows;
+  float contrast; float highlight_contrast; float shadow_contrast; float saturation;
+  float highlight_saturation; float dechroma; float flare; float film_grain;
+  uint tone_mapper; uint scaling; uint grading_flags; uint grain_frame;
+  float shadow_detail;
+};
 StructuredBuffer<uint> gamma_ramp : register(t1);
+Texture2D scene_hdr : register(t2);
+Texture2D scene_sdr : register(t3);
 struct VO { float4 p : SV_Position; float2 uv : TEXCOORD0; };
 VO vs(uint id : SV_VertexID) {
   VO o; o.uv = float2((id << 1) & 2, id & 2); o.p = float4(o.uv * float2(2, -2) + float2(-1, 1), 0, 1); return o;
 }
 float Ramp(uint i, uint shift) { return float((gamma_ramp[i] >> shift) & 0x3FFu) * (1.0 / 1023.0); }
-float4 ps(VO i) : SV_Target {
+float3 ReadGameImage(VO i) {
   float3 c = t.Sample(smp, i.uv * uv_scale).rgb;
-  c = saturate(swap_red_blue != 0u ? c.bgr : c) * 255.0;
+  return saturate(swap_red_blue != 0u ? c.bgr : c);
+}
+float3 ApplyGammaRamp(float3 c) {
+  c *= 255.0;
   float3 r;
   [unroll] for (uint k = 0; k < 3; ++k) {
     uint i0 = min(uint(c[k]), 254u);
     uint shift = (2u - k) * 10u;
     r[k] = lerp(Ramp(i0, shift), Ramp(i0 + 1u, shift), c[k] - float(i0));
   }
-  return float4(r, 1.0);
+  return r;
+}
+float4 ps(VO i) : SV_Target {
+  return float4(ApplyGammaRamp(ReadGameImage(i)), 1.0);
+}
+float4 ps_hdr(VO i) : SV_Target {
+  return float4(ToScRgb(ps(i).rgb, white_scale), 1.0);
+}
+static const float3 kLuminance = float3(0.2126, 0.7152, 0.0722);
+float3 GradeHighlights(float3 output_color, float3 scene, float3 game) {
+  float3 scene_rgb = clamp(scene, 0.0, 65504.0);
+  float scene_max = max(scene_rgb.r, max(scene_rgb.g, scene_rgb.b));
+  float signal = (scaling != 0 ? dot(scene_rgb, kLuminance) : scene_max) * scene_exposure;
+  // Spread headroom over exposure stops so large daytime highlights retain
+  // contrast and leave room for brighter effects.
+  float shoulder = 1.0 - rsqrt(max(signal, 1.0));
+  float extra = (peak_scale - white_scale) * shoulder * highlight_strength;
+  float3 graded_ratio = output_color / white_scale;
+  float graded_max = max(graded_ratio.r, max(graded_ratio.g, graded_ratio.b));
+  // Keep the game's grade wherever it still has color information. When two
+  // or more channels clip, use some scene chroma in the added light.
+  float middle = max(min(game.r, game.g), min(max(game.r, game.g), game.b));
+  float recover_color = 0.60 * smoothstep(0.95, 0.995, middle);
+  float3 scene_ratio = scene_rgb / max(scene_max, 0.0001) * graded_max;
+  return output_color + extra * lerp(graded_ratio, scene_ratio, recover_color);
+}
+float3 RecoverShadowDetail(float3 color, float3 source) {
+  float output_luma = dot(color, kLuminance) / white_scale;
+  float scene_luma = dot(clamp(source, 0.0, 65504.0), kLuminance) * scene_exposure;
+  // Fade in above the black floor and out through dark midtones. A bright
+  // scene sample behind a fade or dark overlay should not lift that pixel.
+  float weight = smoothstep(0.00025, 0.002, output_luma) *
+                 (1.0 - smoothstep(0.020, 0.070, output_luma)) *
+                 (1.0 - smoothstep(0.18, 0.45, scene_luma));
+  float target = 0.030 * (1.0 - exp2(-scene_luma * 10.0));
+  float lift = min(max(target - output_luma, 0.0), output_luma * 0.75) * weight * shadow_detail;
+  float max_channel = max(color.r, max(color.g, color.b));
+  return color * min(1.0 + lift / max(output_luma, 0.000001), peak_scale / max(max_channel, 0.00001));
+}
+float3 AdjustSaturation(float3 color, float saturation_scale) {
+  float gray = dot(color, kLuminance);
+  float3 chroma = color - gray;
+  float negative_excursion = -min(chroma.r, min(chroma.g, chroma.b));
+  // Reduce saturation along the same hue before a channel hits black.
+  // Clipping that channel alone would change both hue and luminance.
+  float limit = max(1.0, gray / max(negative_excursion, 0.000001));
+  float knee = lerp(1.0, limit, 0.75);
+  float excursion = max(saturation_scale - knee, 0.0);
+  float headroom = limit - knee;
+  float compressed = knee + headroom * excursion / max(headroom + excursion, 0.000001);
+  return saturation_scale == 1.0 ? color : gray + chroma * min(saturation_scale, compressed);
+}
+float3 GradeColor(float3 color, float2 pixel) {
+  float reference_peak = max(color.r, max(color.g, color.b));
+  float luma = dot(color, kLuminance) / white_scale;
+  float light = pow(abs(luma) * exp2(grading_exposure), rcp(grading_gamma));
+  float shadows_weight = 1.0 - smoothstep(0.04, 0.32, light);
+  float highlights_weight = smoothstep(0.30, 1.25, light);
+  float local_contrast = contrast + shadow_contrast * shadows_weight + highlight_contrast * highlights_weight;
+  float stops_from_gray = clamp(log2(max(light, 0.001) / 0.18), -4.0, 4.0);
+  light *= exp2(local_contrast * stops_from_gray + shadows * shadows_weight + highlights * highlights_weight);
+  color *= light / max(luma, 0.000001);
+  float extra_luma = smoothstep(1.0, max(1.01, peak_scale / white_scale), light);
+  float chroma = saturation * lerp(1.0, highlight_saturation, highlights_weight) * (1.0 - dechroma * extra_luma);
+  color = AdjustSaturation(color, chroma) + white_scale * (0.02 * flare * shadows_weight);
+  if (film_grain > 0.0) {
+    uint2 pos = uint2(pixel);
+    uint seed = pos.x * 1973u + pos.y * 9277u + grain_frame * 26699u;
+    seed ^= seed >> 16;
+    seed *= 0x7feb352du;
+    seed ^= seed >> 15;
+    float grain = float(seed & 65535u) / 65535.0 - 0.5;
+    float grain_mask = (grading_flags & 2u) != 0 ? 1.0 : sqrt(saturate(light)) * (1.0 - extra_luma);
+    color += grain * film_grain * grain_mask * white_scale * 0.035;
+  }
+  color = max(color, 0.0);
+  // Keep the original HDR grade intact at its existing peak. Compress extra
+  // brightness from the user grade before it runs out of display headroom.
+  float max_channel = max(color.r, max(color.g, color.b));
+  float knee = min(peak_scale, max(reference_peak, lerp(white_scale, peak_scale, 0.55)));
+  float headroom = peak_scale - knee;
+  float above_knee = max(max_channel - knee, 0.0);
+  float rolled_peak = knee + headroom * above_knee / max(headroom + above_knee, 0.00001);
+  return color * min(1.0, rolled_peak / max(max_channel, 0.00001));
+}
+float4 ps_hdr_scene(VO i) : SV_Target {
+  float3 game = ReadGameImage(i);
+  float3 original = ToScRgb(ApplyGammaRamp(game), white_scale);
+  float3 difference = abs(game - scene_sdr.Sample(smp, i.uv).rgb);
+  float change = max(difference.r, max(difference.g, difference.b));
+  // The game blends the HUD after tone mapping. Reduce the highlight gain
+  // where the final image differs from the pre-HUD reference.
+  float scene_weight = 1.0 - smoothstep(0.5 / 255.0, 2.0 / 255.0, change);
+  float3 scene = original;
+  if (tone_mapper != 0 && (highlight_strength > 0.0 || shadow_detail > 0.0)) {
+    float3 source = scene_hdr.Sample(smp, i.uv).rgb;
+    if (highlight_strength > 0.0) {
+      scene = GradeHighlights(scene, source, game);
+    }
+    if (shadow_detail > 0.0) {
+      scene = RecoverShadowDetail(scene, source);
+    }
+  }
+  float3 adjusted = (grading_flags & 1u) != 0 ? GradeColor(scene, i.p.xy) : scene;
+  float3 ui = original * (ui_white_scale / white_scale);
+  return float4(lerp(ui, adjusted, scene_weight), 1.0);
 }
 )";
 
@@ -206,12 +382,17 @@ float4 ps(VO i) : SV_Target {
     // texture, alpha blended over the presented picture.
     const char kOverlayShader[] = R"(
 cbuffer c : register(b0) { float2 scale; float2 offset; };
+cbuffer hdr : register(b1) { float white_scale; };
 Texture2D t : register(t0);
 SamplerState smp : register(s0);
 struct VI { float2 p : POSITION; float2 uv : TEXCOORD0; float4 c : COLOR0; };
 struct VO { float4 p : SV_Position; float2 uv : TEXCOORD0; float4 c : COLOR0; };
 VO vs(VI i) { VO o; o.p = float4(i.p * scale + offset, 0, 1); o.uv = i.uv; o.c = i.c; return o; }
 float4 ps(VO i) : SV_Target { return i.c * t.Sample(smp, i.uv); }
+float4 ps_hdr(VO i) : SV_Target {
+  float4 color = ps(i);
+  return float4(ToScRgb(color.rgb, white_scale), color.a);
+}
 )";
 
     // Host render target standing for an EDRAM surface. Color resources are
@@ -253,6 +434,8 @@ float4 ps(VO i) : SV_Target { return i.c * t.Sample(smp, i.uv); }
       uint32_t swizzle = xenos::XE_GPU_TEXTURE_SWIZZLE_RGBA;
       uint32_t width = 0, height = 0; // guest texels
       uint32_t scale4 = 4;            // of the render target it is resolved from (host size = ScaleSize)
+      uint32_t source_edram_base = 0;
+      int resolve_exponent_bias = 0;
       uint64_t last_frame = 0;
       // Guest write epoch at the resolve and the watched destination range: if
       // the CPU later writes there, the memory holds the CPU's data, not ours.
@@ -452,6 +635,11 @@ float4 ps(VO i) : SV_Target { return i.c * t.Sample(smp, i.uv); }
       ComPtr<ID3D12DescriptorHeap> backbuffer_rtv_heap;
       D3D12_CPU_DESCRIPTOR_HANDLE backbuffer_rtv[kBackBufferCount] = {};
       uint32_t swapchain_width = 0, swapchain_height = 0;
+      DXGI_FORMAT swapchain_format = kSdrOutputFormat;
+      bool hdr_output_requested = false;
+      HMONITOR hdr_monitor = nullptr;
+      bool hdr_monitor_enabled = false, hdr_monitor_failed = false;
+      float hdr_display_peak_nits = 0.0f;
       bool tearing = false;
 
       // Resources replaced while earlier frames may still use them.
@@ -547,6 +735,8 @@ float4 ps(VO i) : SV_Target { return i.c * t.Sample(smp, i.uv); }
       bool pso_thread_started = false;
       std::vector<uint8_t> rect_gs;
       ComPtr<ID3D12PipelineState> blit_pso;
+      ComPtr<ID3D12PipelineState> hdr_blit_pso;
+      ComPtr<ID3D12PipelineState> hdr_scene_blit_pso;
       ComPtr<ID3D12RootSignature> blit_root;
       // Dear ImGui overlay (overlay.h), created on first use.
       ComPtr<ID3D12PipelineState> overlay_pso;
@@ -1939,30 +2129,35 @@ float4 ps(VO i) : SV_Target { return i.c * t.Sample(smp, i.uv); }
         return false;
       }
 
-      // Blit: one table SRV, three root constants (uv scale, red/blue swap),
-      // the gamma ramp, one static sampler.
+      // Blit: the game image, presentation constants, gamma ramp, and an optional
+      // pair of scene references for HDR grading.
       D3D12_DESCRIPTOR_RANGE br = {};
       br.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
       br.NumDescriptors = 1;
-      D3D12_ROOT_PARAMETER bp[3] = {};
+      D3D12_DESCRIPTOR_RANGE scene_range = br;
+      scene_range.NumDescriptors = 2;
+      scene_range.BaseShaderRegister = 2;
+      D3D12_ROOT_PARAMETER bp[4] = {};
       bp[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
       bp[0].DescriptorTable.NumDescriptorRanges = 1;
       bp[0].DescriptorTable.pDescriptorRanges = &br;
       bp[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
       bp[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-      bp[1].Constants.Num32BitValues = 3;
+      bp[1].Constants.Num32BitValues = sizeof(BlitConstants) / sizeof(uint32_t);
       bp[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
       // Gamma ramp (t1).
       bp[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
       bp[2].Descriptor.ShaderRegister = 1;
       bp[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+      bp[3] = bp[0];
+      bp[3].DescriptorTable.pDescriptorRanges = &scene_range;
       D3D12_STATIC_SAMPLER_DESC ss = {};
       ss.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
       ss.AddressU = ss.AddressV = ss.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
       ss.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
       ss.MaxLOD = D3D12_FLOAT32_MAX;
       D3D12_ROOT_SIGNATURE_DESC bd = {};
-      bd.NumParameters = 3;
+      bd.NumParameters = UINT(std::size(bp));
       bd.pParameters = bp;
       bd.NumStaticSamplers = 1;
       bd.pStaticSamplers = &ss;
@@ -1973,8 +2168,9 @@ float4 ps(VO i) : SV_Target { return i.c * t.Sample(smp, i.uv); }
       {
         return false;
       }
-      auto vs = Compile(kBlitShader, "vs", "vs_5_1");
-      auto ps = Compile(kBlitShader, "ps", "ps_5_1");
+      const std::string blit_shader = std::string(kScRgbShader) + kBlitShader;
+      auto vs = Compile(blit_shader.c_str(), "vs", "vs_5_1");
+      auto ps = Compile(blit_shader.c_str(), "ps", "ps_5_1");
       D3D12_GRAPHICS_PIPELINE_STATE_DESC pd = {};
       pd.pRootSignature = g.blit_root.Get();
       pd.VS = {vs.data(), vs.size()};
@@ -1985,12 +2181,34 @@ float4 ps(VO i) : SV_Target { return i.c * t.Sample(smp, i.uv); }
       pd.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
       pd.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
       pd.NumRenderTargets = 1;
-      pd.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+      pd.RTVFormats[0] = kSdrOutputFormat;
       pd.SampleDesc.Count = 1;
       if (FAILED(g.device->CreateGraphicsPipelineState(&pd, IID_PPV_ARGS(&g.blit_pso))))
       {
         NativeLog("blit pipeline failed\n");
         return false;
+      }
+      if (REXCVAR_GET(ao2_hdr_output))
+      {
+        auto hdr_ps = Compile(blit_shader.c_str(), "ps_hdr", "ps_5_1");
+        pd.PS = {hdr_ps.data(), hdr_ps.size()};
+        pd.RTVFormats[0] = kHdrOutputFormat;
+        g.hdr_output_requested = !hdr_ps.empty() &&
+            SUCCEEDED(g.device->CreateGraphicsPipelineState(&pd, IID_PPV_ARGS(&g.hdr_blit_pso)));
+        if (!g.hdr_output_requested)
+        {
+          NativeLog("HDR blit pipeline unavailable; using SDR\n");
+        }
+        else
+        {
+          auto scene_ps = Compile(blit_shader.c_str(), "ps_hdr_scene", "ps_5_1");
+          pd.PS = {scene_ps.data(), scene_ps.size()};
+          if (scene_ps.empty() ||
+              FAILED(g.device->CreateGraphicsPipelineState(&pd, IID_PPV_ARGS(&g.hdr_scene_blit_pso))))
+          {
+            NativeLog("HDR scene pipeline unavailable. Using game brightness without highlight grading.\n");
+          }
+        }
       }
       g.rect_gs = Compile(kRectGS, "main", "gs_5_1");
       return !g.rect_gs.empty();
@@ -2235,6 +2453,135 @@ float4 ps(VO i) : SV_Target { return i.c * t.Sample(smp, i.uv); }
 
     // ------------------------------------------------------------ Swap chain
 
+    bool EnableScRgb()
+    {
+      UINT support = 0;
+      return SUCCEEDED(g.swapchain->CheckColorSpaceSupport(kHdrColorSpace, &support)) &&
+             (support & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT) &&
+             SUCCEEDED(g.swapchain->SetColorSpace1(kHdrColorSpace));
+    }
+
+    bool MonitorHasActiveHdr(HMONITOR monitor, float &peak_nits)
+    {
+      peak_nits = 0.0f;
+      if (!monitor)
+      {
+        return false;
+      }
+      ComPtr<IDXGIAdapter1> adapter;
+      for (UINT a = 0; SUCCEEDED(g.factory->EnumAdapters1(a, &adapter)); ++a)
+      {
+        ComPtr<IDXGIOutput> output;
+        for (UINT i = 0; SUCCEEDED(adapter->EnumOutputs(i, &output)); ++i)
+        {
+          DXGI_OUTPUT_DESC desc = {};
+          if (FAILED(output->GetDesc(&desc)) || !desc.AttachedToDesktop || desc.Monitor != monitor)
+          {
+            continue;
+          }
+          ComPtr<IDXGIOutput6> output6;
+          DXGI_OUTPUT_DESC1 advanced = {};
+          if (FAILED(output.As(&output6)) || FAILED(output6->GetDesc1(&advanced)) ||
+              advanced.ColorSpace != DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020)
+          {
+            return false;
+          }
+          peak_nits = advanced.MaxLuminance;
+          return true;
+        }
+      }
+      return false;
+    }
+
+    DXGI_FORMAT OutputFormat(HWND hwnd)
+    {
+      if (!g.hdr_output_requested)
+      {
+        return kSdrOutputFormat;
+      }
+      const HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+      if (!g.factory->IsCurrent())
+      {
+        ComPtr<IDXGIFactory6> current;
+        if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&current))))
+        {
+          return kSdrOutputFormat;
+        }
+        g.factory = std::move(current);
+        g.hdr_monitor = nullptr;
+      }
+      if (monitor != g.hdr_monitor)
+      {
+        g.hdr_monitor = monitor;
+        g.hdr_monitor_enabled = MonitorHasActiveHdr(monitor, g.hdr_display_peak_nits);
+        g.hdr_monitor_failed = false;
+        if (!g.hdr_monitor_enabled)
+        {
+          NativeLog("HDR requested, but Windows HDR is inactive on the game display\n");
+        }
+      }
+      return g.hdr_monitor_enabled && !g.hdr_monitor_failed ? kHdrOutputFormat : kSdrOutputFormat;
+    }
+
+    float HdrValue(double value, double minimum, double maximum, double fallback)
+    {
+      return float(std::isfinite(value) ? std::clamp(value, minimum, maximum) : fallback);
+    }
+
+    float HdrWhiteScale()
+    {
+      return HdrValue(REXCVAR_GET(ao2_hdr_paper_white), 80.0, 400.0, 200.0) / 80.0f;
+    }
+
+    float HdrPeakScale(float white_scale)
+    {
+      const double setting = REXCVAR_GET(ao2_hdr_peak);
+      const double display_peak = g.hdr_display_peak_nits;
+      const double nits = setting == 0.0 ? (display_peak >= 80.0 ? display_peak : 1000.0) : setting;
+      return std::max(white_scale, HdrValue(nits, 80.0, 10000.0, 1000.0) / 80.0f);
+    }
+
+    float HdrUiScale(float white_scale, float peak_scale)
+    {
+      const double nits = REXCVAR_GET(ao2_hdr_ui_white);
+      return nits > 0.0 ? std::min(peak_scale, HdrValue(nits, 80.0, 400.0, 200.0) / 80.0f) : white_scale;
+    }
+
+    void ReadHdrGrading(BlitConstants &c)
+    {
+      c.white_scale = HdrWhiteScale();
+      c.peak_scale = HdrPeakScale(c.white_scale);
+      c.ui_white_scale = HdrUiScale(c.white_scale, c.peak_scale);
+      c.highlight_strength = HdrValue(REXCVAR_GET(ao2_hdr_highlight_strength), 0.0, 1.0, 1.0);
+      c.exposure = HdrValue(REXCVAR_GET(ao2_hdr_exposure), -2.0, 2.0, 0.0);
+      c.gamma = HdrValue(REXCVAR_GET(ao2_hdr_gamma), 0.75, 1.35, 1.0);
+      c.highlights = HdrValue(REXCVAR_GET(ao2_hdr_highlights), -1.0, 1.0, 0.0);
+      c.shadows = HdrValue(REXCVAR_GET(ao2_hdr_shadows), -1.0, 1.0, 0.0);
+      c.shadow_detail = HdrValue(REXCVAR_GET(ao2_hdr_shadow_detail), 0.0, 1.0, 0.0);
+      c.contrast = HdrValue(REXCVAR_GET(ao2_hdr_contrast), -0.5, 0.5, 0.0);
+      c.highlight_contrast = HdrValue(REXCVAR_GET(ao2_hdr_highlight_contrast), -0.5, 0.5, 0.0);
+      c.shadow_contrast = HdrValue(REXCVAR_GET(ao2_hdr_shadow_contrast), -0.5, 0.5, 0.0);
+      c.saturation = HdrValue(REXCVAR_GET(ao2_hdr_saturation), 0.0, 2.0, 1.0);
+      c.highlight_saturation = HdrValue(REXCVAR_GET(ao2_hdr_highlight_saturation), 0.0, 2.0, 1.0);
+      c.dechroma = HdrValue(REXCVAR_GET(ao2_hdr_dechroma), 0.0, 1.0, 0.0);
+      c.flare = HdrValue(REXCVAR_GET(ao2_hdr_flare), 0.0, 1.0, 0.0);
+      c.film_grain = HdrValue(REXCVAR_GET(ao2_hdr_film_grain), 0.0, 1.0, 0.0);
+      c.tone_mapper = REXCVAR_GET(ao2_hdr_tone_mapper) != "game";
+      c.scaling = REXCVAR_GET(ao2_hdr_scaling) == "luminance";
+      const bool grading = c.exposure != 0.0f || c.gamma != 1.0f || c.highlights != 0.0f || c.shadows != 0.0f ||
+                           c.contrast != 0.0f || c.highlight_contrast != 0.0f || c.shadow_contrast != 0.0f ||
+                           c.saturation != 1.0f || c.highlight_saturation != 1.0f || c.dechroma != 0.0f ||
+                           c.flare != 0.0f || c.film_grain != 0.0f;
+      c.grading_flags = (grading ? 1u : 0u) | (REXCVAR_GET(ao2_hdr_grain_type) == "uniform" ? 2u : 0u);
+      c.grain_frame = uint32_t(g.frame_number);
+    }
+
+    bool HdrSceneAdjustments(const BlitConstants &c)
+    {
+      return (c.tone_mapper && (c.highlight_strength > 0.0f || c.shadow_detail > 0.0f)) ||
+             (c.grading_flags & 1u) || c.ui_white_scale != c.white_scale;
+    }
+
     void CreateBackBufferViews()
     {
       for (uint32_t i = 0; i < kBackBufferCount; ++i)
@@ -2263,7 +2610,9 @@ float4 ps(VO i) : SV_Target { return i.c * t.Sample(smp, i.uv); }
       {
         return false;
       }
-      if (g.swapchain && hwnd == g.hwnd && w == g.swapchain_width && h == g.swapchain_height)
+      const DXGI_FORMAT desired_format = OutputFormat(hwnd);
+      const bool reuse = g.swapchain && hwnd == g.hwnd && desired_format == g.swapchain_format;
+      if (reuse && w == g.swapchain_width && h == g.swapchain_height)
       {
         return true;
       }
@@ -2273,12 +2622,20 @@ float4 ps(VO i) : SV_Target { return i.c * t.Sample(smp, i.uv); }
       {
         b.Reset();
       }
-      if (g.swapchain && hwnd == g.hwnd)
+      const DXGI_FORMAT old_format = g.swapchain_format;
+      if (reuse)
       {
-        HRESULT hr = g.swapchain->ResizeBuffers(kBackBufferCount, w, h, DXGI_FORMAT_R8G8B8A8_UNORM, flags);
+        HRESULT hr = g.swapchain->ResizeBuffers(kBackBufferCount, w, h, g.swapchain_format, flags);
         if (FAILED(hr))
         {
           NativeLog("swap chain resize to %ux%u failed (0x%08X)\n", w, h, unsigned(hr));
+          g.swapchain.Reset();
+          return false;
+        }
+        if (g.swapchain_format == kHdrOutputFormat && !EnableScRgb())
+        {
+          NativeLog("scRGB unavailable after resize; switching to SDR\n");
+          g.hdr_monitor_failed = true;
           g.swapchain.Reset();
           return false;
         }
@@ -2289,27 +2646,47 @@ float4 ps(VO i) : SV_Target { return i.c * t.Sample(smp, i.uv); }
         DXGI_SWAP_CHAIN_DESC1 sd = {};
         sd.Width = w;
         sd.Height = h;
-        sd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
         sd.SampleDesc.Count = 1;
         sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
         sd.BufferCount = kBackBufferCount;
         sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
         sd.Flags = flags;
-        ComPtr<IDXGISwapChain1> sc1;
-        HRESULT hr = g.factory->CreateSwapChainForHwnd(g.queue.Get(), hwnd, &sd, nullptr, nullptr, &sc1);
-        if (FAILED(hr) || FAILED(sc1.As(&g.swapchain)))
+        auto create = [&](DXGI_FORMAT format) {
+          sd.Format = format;
+          ComPtr<IDXGISwapChain1> sc1;
+          HRESULT hr = g.factory->CreateSwapChainForHwnd(g.queue.Get(), hwnd, &sd, nullptr, nullptr, &sc1);
+          return SUCCEEDED(hr) ? sc1.As(&g.swapchain) : hr;
+        };
+        if (desired_format == kHdrOutputFormat && (FAILED(create(kHdrOutputFormat)) || !EnableScRgb()))
         {
-          NativeLog("swap chain creation failed (0x%08X)\n", unsigned(hr));
-          return false;
+          NativeLog("scRGB swap chain unavailable; using SDR\n");
+          g.hdr_monitor_failed = true;
+          g.swapchain.Reset();
         }
+        if (!g.swapchain)
+        {
+          HRESULT hr = create(kSdrOutputFormat);
+          if (FAILED(hr))
+          {
+            NativeLog("swap chain creation failed (0x%08X)\n", unsigned(hr));
+            return false;
+          }
+        }
+        g.swapchain_format = sd.Format;
         // Fullscreen is handled by the window (borderless), never by DXGI.
         g.factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
         g.hwnd = hwnd;
       }
+      if (old_format != g.swapchain_format)
+      {
+        g.overlay_pso.Reset();
+        g.overlay_failed = false;
+      }
       g.swapchain_width = w;
       g.swapchain_height = h;
       CreateBackBufferViews();
-      NativeLog("swap chain %ux%u (tearing %d)\n", w, h, int(g.tearing));
+      NativeLog("swap chain %ux%u (%s, tearing %d)\n", w, h,
+                g.swapchain_format == kHdrOutputFormat ? "scRGB" : "SDR", int(g.tearing));
       return true;
     }
 
@@ -5508,10 +5885,18 @@ float4 ps(VO i) : SV_Target { return i.c * t.Sample(smp, i.uv); }
       std::memcpy(c.tex_size, tex_size, sizeof(c.tex_size));
     }
 
-    D3D12_GPU_VIRTUAL_ADDRESS UploadFloatConstants(const RegisterFile &r, bool pixel)
+    D3D12_GPU_VIRTUAL_ADDRESS UploadFloatConstants(const RegisterFile &r, bool pixel, float bloom_scale = 1.0f)
     {
       uint32_t base = pixel ? (r.v[XE_GPU_REG_SQ_PS_CONST] & 0x1FF) : (r.v[XE_GPU_REG_SQ_VS_CONST] & 0x1FF);
       base = std::min(base, 256u);
+      if (bloom_scale != 1.0f)
+      {
+        // The verified tone mapper weights the sampled bloom RGB with c4.x.
+        float constants[256 * 4];
+        std::memcpy(constants, &r.v[0x4000 + base * 4], sizeof(constants));
+        constants[4 * 4] *= bloom_scale;
+        return Upload(constants, sizeof(constants));
+      }
       State::ConstantUpload &c = g.constant_uploads[pixel ? 1 : 0];
       if (c.generation == g.upload_generation && c.base == base && c.version0 == r.float_version[0] &&
           c.version1 == r.float_version[1] && c.address)
@@ -7755,6 +8140,179 @@ float4 ps(float4 p : SV_Position) : SV_Target {
       g.list->CopyTextureRegion(&t, 0, 0, 0, &s, &box);
     }
 
+    struct HdrSceneReferences
+    {
+      PostTexture linear_scene, pre_hud_scene;
+      uint64_t frame = UINT64_MAX, settings_frame = UINT64_MAX, shader_hash = 0;
+      uint64_t candidate_frame = UINT64_MAX, logged_hash = 0;
+      uint32_t guest_width = 0, guest_height = 0, scale4 = 0, edram_base = 0;
+      uint32_t scene_mapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+      float exposure = 1.0f;
+      bool automatic = false, enabled = false;
+    };
+    HdrSceneReferences g_hdr_scene;
+
+    float HdrSceneExposure(float key, float luminance, float exposure, int resolve_bias)
+    {
+      const bool valid = std::isfinite(key) && std::isfinite(luminance) && std::isfinite(exposure) &&
+                         key > 0.0f && luminance >= 0.24f && exposure > 0.0f &&
+                         std::abs(luminance * exposure - key) <= key * 0.05f;
+      // Undo the exponent applied when the guest encoded the scene resolve.
+      return valid ? std::min(std::ldexp(exposure, -resolve_bias), 64.0f) : 0.0f;
+    }
+
+    void CaptureHdrScene(const RegisterFile &r, const CompiledShader &ps, const TextureTable &textures,
+                         RenderTarget &target, const Viewport &viewport, const D3D12_RECT &covered)
+    {
+      if ((!g_trace && g.swapchain_format != kHdrOutputFormat) || ao2::mouse::InFrontEnd())
+      {
+        return;
+      }
+      if (g_hdr_scene.settings_frame != g.frame_number)
+      {
+        g_hdr_scene.settings_frame = g.frame_number;
+        g_hdr_scene.shader_hash = 0;
+        const std::string &hash = REXCVAR_GET(ao2_hdr_tonemap_shader);
+        g_hdr_scene.automatic = hash.empty() || hash == "auto";
+        BlitConstants settings = {};
+        if (g.hdr_scene_blit_pso && g.swapchain_format == kHdrOutputFormat)
+        {
+          ReadHdrGrading(settings);
+        }
+        g_hdr_scene.enabled = HdrSceneAdjustments(settings);
+        uint64_t parsed = 0;
+        if (hash.size() == 16)
+        {
+          const auto result = std::from_chars(hash.data(), hash.data() + hash.size(), parsed, 16);
+          if (result.ec == std::errc{} && result.ptr == hash.data() + hash.size())
+          {
+            g_hdr_scene.shader_hash = parsed;
+          }
+        }
+      }
+      const uint64_t hash = ps.shader->ucode_data_hash();
+      const bool manual = g_hdr_scene.shader_hash && hash == g_hdr_scene.shader_hash;
+      const bool grade = g_hdr_scene.enabled && (manual || g_hdr_scene.automatic);
+      if ((!grade && !g_trace) || target.samples != 1 || target.format != kSdrOutputFormat ||
+          target.edram_format != uint32_t(xenos::ColorRenderTargetFormat::k_8_8_8_8))
+      {
+        return;
+      }
+      const uint32_t width = ao2::aspect::GuestWidth(), height = ao2::aspect::GuestHeight();
+      const auto &vp = viewport.viewport;
+      if (!width || !height || target.width < width || target.height < height ||
+          covered.left > 0 || covered.top > 0 || covered.right < LONG(width) || covered.bottom < LONG(height) ||
+          vp.TopLeftX > 0 || vp.TopLeftY > 0 || vp.TopLeftX + vp.Width < float(width) ||
+          vp.TopLeftY + vp.Height < float(height))
+      {
+        return;
+      }
+      HostTexture *scene = nullptr;
+      uint32_t scene_address = 0;
+      uint32_t scene_mapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+      bool bloom = false, lut = false;
+      for (const auto &binding : ps.shader->texture_bindings())
+      {
+        const uint32_t slot = uint32_t(binding.binding_index);
+        if (slot >= kMaxTextureBindings || !textures.resources[slot] ||
+            textures.views[slot].ViewDimension != D3D12_SRV_DIMENSION_TEXTURE2D)
+        {
+          continue;
+        }
+        const auto fetch = r.Get<xenos::xe_gpu_texture_fetch_t>(XE_GPU_REG_SHADER_CONSTANT_FETCH_00_0 +
+                                                                binding.fetch_constant * 6);
+        const uint32_t texture_width = fetch.size_2d.width + 1, texture_height = fetch.size_2d.height + 1;
+        lut |= texture_width == 256 && texture_height == 1;
+        const uint32_t address = (fetch.base_address & 0x1FFFF) << 12;
+        const auto it = g.resolved.find(address);
+        if (it == g.resolved.end() || !it->second)
+        {
+          continue;
+        }
+        HostTexture &candidate = *it->second;
+        if (candidate.from_depth || candidate.last_frame != g.frame_number)
+        {
+          continue;
+        }
+        ID3D12Resource *bound_resource = textures.resources[slot];
+        bloom |= (bound_resource == candidate.resource.Get() || bound_resource == candidate.lowres.Get()) &&
+                 texture_width >= 16 && texture_height >= 16 && texture_width <= width / 2 &&
+                 texture_height <= height / 2;
+        if (textures.views[slot].Format != kHdrOutputFormat || bound_resource != candidate.resource.Get() ||
+            candidate.scale4 != target.scale4 || candidate.width < width || candidate.height < height ||
+            texture_width != width || texture_height != height)
+        {
+          continue;
+        }
+        if (scene && scene != &candidate)
+        {
+          return;
+        }
+        scene = &candidate;
+        scene_address = address;
+        scene_mapping = textures.views[slot].Shader4ComponentMapping;
+      }
+      if (!scene)
+      {
+        return;
+      }
+      const uint32_t constant = (r.v[XE_GPU_REG_SQ_PS_CONST] & 0x1FF) + 3;
+      const uint32_t address_c3 = 0x4000 + constant * 4;
+      const auto &float_constants = ps.shader->constant_register_map().float_bitmap;
+      const bool has_c3 = constant < 512 && (float_constants[0] & (1ull << 3));
+      const float luminance = has_c3 ? r.F(address_c3 + 1) : 0.0f;
+      const float guest_exposure = has_c3 ? r.F(address_c3 + 2) : 0.0f;
+      const float exposure = has_c3 ? HdrSceneExposure(r.F(address_c3), luminance, guest_exposure,
+                                                       scene->resolve_exponent_bias) : 0.0f;
+      const bool verified = bloom && lut && exposure > 0.0f;
+      Trace("    HDR tonemap candidate: draw %llu ps %016llX scene %08X (%ux%u) auto %s\n",
+            (unsigned long long)g.draws, (unsigned long long)hash, scene_address, width, height,
+            verified ? "match" : "no match");
+      if (!grade || (!manual && !verified) || width * target.scale4 % 4 || height * target.scale4 % 4)
+      {
+        return;
+      }
+      g_hdr_scene.frame = UINT64_MAX;
+      if (!manual && g_hdr_scene.candidate_frame == g.frame_number)
+      {
+        // Two qualifying draws leave no unambiguous SDR reference for the HUD.
+        Trace("    HDR scene grading skipped: multiple automatic matches\n");
+        return;
+      }
+      g_hdr_scene.candidate_frame = g.frame_number;
+      const uint32_t host_width = ScaleSize(width, target.scale4), host_height = ScaleSize(height, target.scale4);
+      auto &hdr = g_hdr_scene.linear_scene;
+      auto &sdr = g_hdr_scene.pre_hud_scene;
+      if (!EnsurePostTexture(hdr, host_width, host_height, kHdrOutputFormat) ||
+          !EnsurePostTexture(sdr, host_width, host_height, kSdrOutputFormat))
+      {
+        return;
+      }
+      const auto scene_state = scene->state, target_state = target.state;
+      PostCopy(hdr.resource.Get(), hdr.state, scene->resource.Get(), scene->state, host_width, host_height);
+      PostCopy(sdr.resource.Get(), sdr.state, target.resource.Get(), target.state, host_width, host_height);
+      Transition(scene->resource.Get(), scene->state, scene_state);
+      Transition(target.resource.Get(), target.state, target_state);
+      g_hdr_scene.exposure = exposure > 0.0f ? exposure : 1.0f;
+      g_hdr_scene.frame = g.frame_number;
+      g_hdr_scene.guest_width = width;
+      g_hdr_scene.guest_height = height;
+      g_hdr_scene.scale4 = target.scale4;
+      g_hdr_scene.edram_base = target.edram_base;
+      g_hdr_scene.scene_mapping = scene_mapping;
+      if (exposure > 0.0f)
+      {
+        Trace("    HDR eye adaptation: luminance %.6g gain %.6g scene scale %.6g resolve bias %d\n",
+              luminance, guest_exposure, exposure, scene->resolve_exponent_bias);
+      }
+      if (g_hdr_scene.logged_hash != hash)
+      {
+        g_hdr_scene.logged_hash = hash;
+        NativeLog("HDR scene grading: %s tonemap %016llX scene %08X (%ux%u)\n",
+                  manual ? "manual" : "detected", (unsigned long long)hash, scene_address, width, height);
+      }
+    }
+
     // Stage 1 with the scene depth in `depth` (its render target, or the
     // resolved depth texture of a tiled frame): the view depth, kept for the
     // frame, and ambient occlusion multiplied into the resolved scene.
@@ -8709,6 +9267,15 @@ float4 ps(float4 p : SV_Position) : SV_Target {
     timer.Mark(7);
     XeSystemConstants sys;
     FillSystemConstants(r, vp, tex_info, tex_size, index_fetch ? &d : nullptr, scale4, sys);
+    const bool hdr_game_tonemap = g.swapchain_format == kHdrOutputFormat && ps &&
+                                  ps->shader->ucode_data_hash() == kGameplayToneMapShader &&
+                                  !ao2::mouse::InFrontEnd();
+    sys.resolution_scale[3] = hdr_game_tonemap ? HdrValue(REXCVAR_GET(ao2_hdr_lut_strength), 0.0, 1.0, 1.0) : 1.0f;
+    const float bloom_scale = hdr_game_tonemap ? HdrValue(REXCVAR_GET(ao2_hdr_bloom), 0.0, 2.0, 1.0) : 1.0f;
+    if (hdr_game_tonemap && g_trace)
+    {
+      Trace("    HDR tone map inputs: bloom %.3f LUT %.3f\n", bloom_scale, sys.resolution_scale[3]);
+    }
     if (depth_offset != 0.0f)
     {
       // Host NDC z [0, 1] spans the viewport's depth range: offset / range in
@@ -8720,7 +9287,7 @@ float4 ps(float4 p : SV_Position) : SV_Target {
       }
     }
     D3D12_GPU_VIRTUAL_ADDRESS vs_constants = UploadFloatConstants(r, false);
-    D3D12_GPU_VIRTUAL_ADDRESS ps_constants = UploadFloatConstants(r, true);
+    D3D12_GPU_VIRTUAL_ADDRESS ps_constants = UploadFloatConstants(r, true, bloom_scale);
     D3D12_GPU_VIRTUAL_ADDRESS sys_constants = Upload(&sys, sizeof(sys));
     D3D12_GPU_VIRTUAL_ADDRESS ib = indices.empty() ? 0 : Upload(indices.data(), indices.size() * 4, 4);
     if (!vs_constants || !ps_constants || !sys_constants || (!indices.empty() && !ib))
@@ -8889,6 +9456,11 @@ float4 ps(float4 p : SV_Position) : SV_Target {
     if (occlusion_index != UINT32_MAX)
     {
       list->EndQuery(g.occlusion_heap.Get(), D3D12_QUERY_TYPE_OCCLUSION, occlusion_index);
+    }
+    if (ps && color_rts[0] && !split_draw && key.blend[0] == 0 && (color_mask & 7) == 7 &&
+        !ps->shader->kills_pixels() && !r.Get<reg::RB_COLORCONTROL>().alpha_test_enable)
+    {
+      CaptureHdrScene(r, *ps, ps_textures, *color_rts[0], vp, covered);
     }
     if (probe_ps && probe_ps->ok() && !probe_ps->pending() && color_rts[0] && !split_draw)
     {
@@ -9148,6 +9720,8 @@ float4 ps(float4 p : SV_Position) : SV_Target {
         tex->scale4 = src->scale4;
       }
       tex->last_frame = g.frame_number;
+      tex->source_edram_base = src->edram_base;
+      tex->resolve_exponent_bias = is_depth ? 0 : int(dest_info.copy_dest_exp_bias);
       ++tex->generation;
       tex->from_depth = is_depth;
       tex->small_source = SmallTarget(src->edram_pitch, src->samples);
@@ -9451,7 +10025,7 @@ float4 ps(float4 p : SV_Position) : SV_Target {
       D3D12_DESCRIPTOR_RANGE range = {};
       range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
       range.NumDescriptors = 1;
-      D3D12_ROOT_PARAMETER rp[2] = {};
+      D3D12_ROOT_PARAMETER rp[3] = {};
       // Position scale and offset to clip space.
       rp[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
       rp[0].Constants.Num32BitValues = 4;
@@ -9460,13 +10034,17 @@ float4 ps(float4 p : SV_Position) : SV_Target {
       rp[1].DescriptorTable.NumDescriptorRanges = 1;
       rp[1].DescriptorTable.pDescriptorRanges = &range;
       rp[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+      rp[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+      rp[2].Constants.ShaderRegister = 1;
+      rp[2].Constants.Num32BitValues = 1;
+      rp[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
       D3D12_STATIC_SAMPLER_DESC ss = {};
       ss.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
       ss.AddressU = ss.AddressV = ss.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
       ss.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
       ss.MaxLOD = D3D12_FLOAT32_MAX;
       D3D12_ROOT_SIGNATURE_DESC rd = {};
-      rd.NumParameters = 2;
+      rd.NumParameters = UINT(std::size(rp));
       rd.pParameters = rp;
       rd.NumStaticSamplers = 1;
       rd.pStaticSamplers = &ss;
@@ -9479,8 +10057,10 @@ float4 ps(float4 p : SV_Position) : SV_Target {
         NativeLog("overlay root signature failed\n");
         return false;
       }
-      auto vs = Compile(kOverlayShader, "vs", "vs_5_1");
-      auto ps = Compile(kOverlayShader, "ps", "ps_5_1");
+      const std::string overlay_shader = std::string(kScRgbShader) + kOverlayShader;
+      auto vs = Compile(overlay_shader.c_str(), "vs", "vs_5_1");
+      const char *entry = g.swapchain_format == kHdrOutputFormat ? "ps_hdr" : "ps";
+      auto ps = Compile(overlay_shader.c_str(), entry, "ps_5_1");
       if (vs.empty() || ps.empty())
       {
         return false;
@@ -9510,7 +10090,7 @@ float4 ps(float4 p : SV_Position) : SV_Target {
       pd.InputLayout = {layout, UINT(std::size(layout))};
       pd.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
       pd.NumRenderTargets = 1;
-      pd.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+      pd.RTVFormats[0] = g.swapchain_format;
       pd.SampleDesc.Count = 1;
       if (FAILED(g.device->CreateGraphicsPipelineState(&pd, IID_PPV_ARGS(&g.overlay_pso))))
       {
@@ -9618,6 +10198,12 @@ float4 ps(float4 p : SV_Position) : SV_Target {
         g.list->SetGraphicsRootSignature(g.overlay_root.Get());
         g.list->SetPipelineState(g.overlay_pso.Get());
         g.list->SetGraphicsRoot32BitConstants(0, 4, constants, 0);
+        if (g.swapchain_format == kHdrOutputFormat)
+        {
+          const float white_scale = HdrWhiteScale();
+          const float ui_white_scale = HdrUiScale(white_scale, HdrPeakScale(white_scale));
+          g.list->SetGraphicsRoot32BitConstants(2, 1, &ui_white_scale, 0);
+        }
         g.list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         g.list->IASetVertexBuffers(0, 1, &vbv);
         g.list->IASetIndexBuffer(&ibv);
@@ -9778,22 +10364,79 @@ float4 ps(float4 p : SV_Position) : SV_Target {
         D3D12_RECT sc = {0, 0, LONG(g.swapchain_width), LONG(g.swapchain_height)};
         // uv scale (the part of the host texture the frame takes), red/blue swap.
         float host_scale = float(source->scale4) * 0.25f;
-        float blit_constants[3] = {
-            std::min(float(width) * host_scale / float(ScaleSize(source->width, source->scale4)), 1.0f),
-            std::min(float(height) * host_scale / float(ScaleSize(source->height, source->scale4)), 1.0f), 0.0f};
-        uint32_t swap_flag = source->red_blue_swapped ? 1u : 0u;
-        std::memcpy(&blit_constants[2], &swap_flag, 4);
+        const bool hdr_output = g.swapchain_format == kHdrOutputFormat;
+        BlitConstants constants = {};
+        constants.uv_scale[0] = std::min(float(width) * host_scale /
+                                          float(ScaleSize(source->width, source->scale4)), 1.0f);
+        constants.uv_scale[1] = std::min(float(height) * host_scale /
+                                          float(ScaleSize(source->height, source->scale4)), 1.0f);
+        constants.swap_red_blue = source->red_blue_swapped ? 1u : 0u;
+        if (hdr_output)
+        {
+          constants.scene_exposure = g_hdr_scene.exposure;
+          ReadHdrGrading(constants);
+          if (ao2::mouse::InFrontEnd())
+          {
+            constants.white_scale = constants.ui_white_scale;
+          }
+        }
+        const bool grade_scene = hdr_output && HdrSceneAdjustments(constants) && g_hdr_scene.frame == g.frame_number &&
+                                 source->last_frame == g.frame_number && !source->from_depth &&
+                                 source->source_edram_base == g_hdr_scene.edram_base &&
+                                 g_hdr_scene.guest_width == width && g_hdr_scene.guest_height == height &&
+                                 g_hdr_scene.scale4 == source->scale4 && f.views_used + 2 <= kViewsPerFrame;
         g.bound.valid = false;
         g.list->OMSetRenderTargets(1, &g.backbuffer_rtv[bb_index], FALSE, nullptr);
         g.list->RSSetViewports(1, &vp);
         g.list->RSSetScissorRects(1, &sc);
         g.list->SetGraphicsRootSignature(g.blit_root.Get());
-        g.list->SetPipelineState(g.blit_pso.Get());
+        auto *pso = hdr_output ? g.hdr_blit_pso.Get() : g.blit_pso.Get();
+        if (grade_scene)
+        {
+          pso = g.hdr_scene_blit_pso.Get();
+          uint32_t scene_slot = g.frame_index * kViewsPerFrame + f.views_used;
+          D3D12_CPU_DESCRIPTOR_HANDLE scene_cpu = g.view_heap->GetCPUDescriptorHandleForHeapStart();
+          D3D12_GPU_DESCRIPTOR_HANDLE scene_gpu = g.view_heap->GetGPUDescriptorHandleForHeapStart();
+          scene_cpu.ptr += uint64_t(scene_slot) * g.view_size;
+          scene_gpu.ptr += uint64_t(scene_slot) * g.view_size;
+          for (auto *reference : {&g_hdr_scene.linear_scene, &g_hdr_scene.pre_hud_scene})
+          {
+            Transition(reference->resource.Get(), reference->state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            sd.Shader4ComponentMapping = reference == &g_hdr_scene.linear_scene ? g_hdr_scene.scene_mapping
+                                                                                : D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            sd.Format = reference->format;
+            g.device->CreateShaderResourceView(reference->resource.Get(), &sd, scene_cpu);
+            scene_cpu.ptr += g.view_size;
+          }
+          f.views_used += 2;
+          g.list->SetGraphicsRootDescriptorTable(3, scene_gpu);
+        }
         g.list->SetGraphicsRootDescriptorTable(0, gpu);
-        g.list->SetGraphicsRoot32BitConstants(1, 3, blit_constants, 0);
+        g.list->SetGraphicsRoot32BitConstants(1, sizeof(constants) / sizeof(uint32_t), &constants, 0);
         std::memcpy(f.upload_mapped, g.gamma_ramp, sizeof(g.gamma_ramp));
         g.list->SetGraphicsRootShaderResourceView(2, f.upload->GetGPUVirtualAddress());
         g.list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        if (g_trace && hdr_output)
+        {
+          Trace("HDR presentation: game %.3f nits peak %.3f nits strength %.3f grading %s\n",
+                constants.white_scale * 80.0f, constants.peak_scale * 80.0f,
+                constants.highlight_strength, grade_scene ? "active" : "inactive");
+          if (grade_scene && constants.tone_mapper)
+          {
+            Trace("HDR shadow detail: %.3f\n", constants.shadow_detail);
+          }
+          if (grade_scene)
+          {
+            // Compare the same game frame with and without highlight grading.
+            g.list->SetPipelineState(g.hdr_blit_pso.Get());
+            g.list->DrawInstanced(3, 1, 0, 0);
+            char name[64];
+            std::snprintf(name, sizeof(name), "%03llu_hdr_reference", (unsigned long long)g.capture_index++);
+            CaptureTexture(bb, bb_state, g.swapchain_format, name);
+            Transition(bb, bb_state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+          }
+        }
+        g.list->SetPipelineState(pso);
         g.list->DrawInstanced(3, 1, 0, 0);
       }
       if (g_trace)
@@ -9801,7 +10444,7 @@ float4 ps(float4 p : SV_Position) : SV_Target {
         // What the window shows (letterboxed, display gamma ramp applied).
         char name[64];
         std::snprintf(name, sizeof(name), "%03llu_presented", (unsigned long long)g.capture_index++);
-        CaptureTexture(bb, bb_state, DXGI_FORMAT_R8G8B8A8_UNORM, name);
+        CaptureTexture(bb, bb_state, g.swapchain_format, name);
       }
       // The ImGui overlay is not in the traced frame.
       Transition(bb, bb_state, D3D12_RESOURCE_STATE_RENDER_TARGET);

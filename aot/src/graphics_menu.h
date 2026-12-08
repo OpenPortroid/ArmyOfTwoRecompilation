@@ -26,15 +26,25 @@ namespace ao2::gfxmenu
   bool Capturing();
 
   // The Graphics page's settings, for the F1 debug menu (UI thread). Labels
-  // and choice names are English (ui_text.h Tr). Section 0 display, 1 effects.
+  // and choice names are English (ui_text.h Tr).
   int SettingCount();
+  int SettingSectionCount();
+  const char *SettingSectionLabel(int section);
   int SettingSection(int setting);
   const char *SettingLabel(int setting);
   int ChoiceCount(int setting);
   const char *ChoiceName(int setting, int choice);
   int Chosen(int setting);
+  struct HdrSlider
+  {
+    double minimum, maximum, value, display_scale;
+    const char *format;
+  };
+  bool GetHdrSlider(int setting, HdrSlider &slider);
+  void SetHdrSlider(int setting, double value, bool save);
   // The pick is saved, but only a restart applies it.
   bool WaitsForRestart(int setting);
+  void ResetHdrSettings(bool purist);
   // Picks a choice, applied and saved as the page does; the render
   // resolution switches at once (the page waits for its Accept).
   void Pick(int setting, int choice);

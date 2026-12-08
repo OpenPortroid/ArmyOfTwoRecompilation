@@ -27,7 +27,7 @@
 // the scene client would otherwise find it by tag as the Options screen. The
 // Options screen's tag is changed during the open for the same reason.
 //
-// The page's first row picks a section (display, effects), the seven below
+// The page's first row picks a section, and the seven below
 // show its settings; rows a section has none for are hidden. Most changes
 // apply at once (fullscreen, frame rate cap, vertical sync, FPS counter,
 // anisotropy, anti-aliasing, ambient occlusion, motion blur, depth of field,
@@ -324,6 +324,56 @@ namespace
          {{"Off", "0"}, {"On", "1"}}},
         {"Shadow resolution", nullptr, When::kNow, "ao2_shadow_resolution", "n", "shadow_res",
          {{"Auto", "0"}, {"1024", "1024"}, {"2048", "2048"}, {"4096", "4096"}}},
+        {"HDR output", "HDR output: after restart", When::kRestart, "ao2_hdr_output", "b", nullptr,
+         {{"Off", "false"}, {"On", "true"}}},
+        {"Game brightness", nullptr, When::kNow, "ao2_hdr_paper_white", "n", nullptr,
+         {{"80 nits", "80"}, {"120 nits", "120"}, {"160 nits", "160"}, {"200 nits", "200"},
+          {"250 nits", "250"}, {"300 nits", "300"}, {"400 nits", "400"}}},
+        {"HDR peak brightness", nullptr, When::kNow, "ao2_hdr_peak", "n", nullptr,
+         {{"Auto", "0"}, {"400 nits", "400"}, {"600 nits", "600"}, {"800 nits", "800"}, {"1000 nits", "1000"},
+          {"1500 nits", "1500"}, {"2000 nits", "2000"}, {"4000 nits", "4000"}}},
+        {"HDR highlight strength", nullptr, When::kNow, "ao2_hdr_highlight_strength", "n", nullptr,
+         {{"Off", "0"}, {"25%", "0.25"}, {"50%", "0.5"}, {"75%", "0.75"}, {"100%", "1"}}},
+        {"Tone mapper", nullptr, When::kNow, "ao2_hdr_tone_mapper", "s", nullptr,
+         {{"HDR", "hdr"}, {"Game", "game"}}},
+        {"UI brightness", nullptr, When::kNow, "ao2_hdr_ui_white", "n", nullptr,
+         {{"Auto", "0"}, {"80 nits", "80"}, {"120 nits", "120"}, {"160 nits", "160"},
+          {"200 nits", "200"}, {"250 nits", "250"}, {"300 nits", "300"}}},
+        {"Highlight scaling", nullptr, When::kNow, "ao2_hdr_scaling", "s", nullptr,
+         {{"RGB", "rgb"}, {"Luminance", "luminance"}}},
+        {"Exposure", nullptr, When::kNow, "ao2_hdr_exposure", "n", nullptr,
+         {{"-2 EV", "-2"}, {"-1 EV", "-1"}, {"-0.5 EV", "-0.5"}, {"0 EV", "0"},
+          {"+0.5 EV", "0.5"}, {"+1 EV", "1"}, {"+2 EV", "2"}}},
+        {"Gamma", nullptr, When::kNow, "ao2_hdr_gamma", "n", nullptr,
+         {{"0.75", "0.75"}, {"0.9", "0.9"}, {"1.0", "1"}, {"1.15", "1.15"}, {"1.35", "1.35"}}},
+        {"Highlights", nullptr, When::kNow, "ao2_hdr_highlights", "n", nullptr,
+         {{"-100%", "-1"}, {"-50%", "-0.5"}, {"0%", "0"}, {"+50%", "0.5"}, {"+100%", "1"}}},
+        {"Highlight contrast", nullptr, When::kNow, "ao2_hdr_highlight_contrast", "n", nullptr,
+         {{"-50%", "-0.5"}, {"-25%", "-0.25"}, {"0%", "0"}, {"+25%", "0.25"}, {"+50%", "0.5"}}},
+        {"Shadows", nullptr, When::kNow, "ao2_hdr_shadows", "n", nullptr,
+         {{"-100%", "-1"}, {"-50%", "-0.5"}, {"0%", "0"}, {"+50%", "0.5"}, {"+100%", "1"}}},
+        {"Shadow contrast", nullptr, When::kNow, "ao2_hdr_shadow_contrast", "n", nullptr,
+         {{"-50%", "-0.5"}, {"-25%", "-0.25"}, {"0%", "0"}, {"+25%", "0.25"}, {"+50%", "0.5"}}},
+        {"Contrast", nullptr, When::kNow, "ao2_hdr_contrast", "n", nullptr,
+         {{"-50%", "-0.5"}, {"-25%", "-0.25"}, {"0%", "0"}, {"+25%", "0.25"}, {"+50%", "0.5"}}},
+        {"Saturation", nullptr, When::kNow, "ao2_hdr_saturation", "n", nullptr,
+         {{"0%", "0"}, {"50%", "0.5"}, {"100%", "1"}, {"150%", "1.5"}, {"200%", "2"}}},
+        {"Highlight saturation", nullptr, When::kNow, "ao2_hdr_highlight_saturation", "n", nullptr,
+         {{"0%", "0"}, {"50%", "0.5"}, {"100%", "1"}, {"150%", "1.5"}, {"200%", "2"}}},
+        {"Dechroma", nullptr, When::kNow, "ao2_hdr_dechroma", "n", nullptr,
+         {{"Off", "0"}, {"25%", "0.25"}, {"50%", "0.5"}, {"75%", "0.75"}, {"100%", "1"}}},
+        {"Flare", nullptr, When::kNow, "ao2_hdr_flare", "n", nullptr,
+         {{"Off", "0"}, {"25%", "0.25"}, {"50%", "0.5"}, {"75%", "0.75"}, {"100%", "1"}}},
+        {"Film grain type", nullptr, When::kNow, "ao2_hdr_grain_type", "s", nullptr,
+         {{"Perceptual", "perceptual"}, {"Uniform", "uniform"}}},
+        {"Film grain", nullptr, When::kNow, "ao2_hdr_film_grain", "n", nullptr,
+         {{"Off", "0"}, {"25%", "0.25"}, {"50%", "0.5"}, {"75%", "0.75"}, {"100%", "1"}}},
+        {"Bloom", nullptr, When::kNow, "ao2_hdr_bloom", "n", nullptr,
+         {{"Off", "0"}, {"50%", "0.5"}, {"100%", "1"}, {"150%", "1.5"}, {"200%", "2"}}},
+        {"LUT strength", nullptr, When::kNow, "ao2_hdr_lut_strength", "n", nullptr,
+         {{"Off", "0"}, {"25%", "0.25"}, {"50%", "0.5"}, {"75%", "0.75"}, {"100%", "1"}}},
+        {"Shadow detail", nullptr, When::kNow, "ao2_hdr_shadow_detail", "n", nullptr,
+         {{"Off", "0"}, {"25%", "0.25"}, {"50%", "0.5"}, {"75%", "0.75"}, {"100%", "1"}}},
     };
     return settings;
   }
@@ -333,13 +383,18 @@ namespace
   Setting &GraphicsSectionSetting()
   {
     static Setting section = {"Section", nullptr, When::kNow, nullptr, "n", nullptr,
-                              {{"Display", "0"}, {"Effects", "1"}}};
+                              {{"Display", "0"}, {"Effects", "1"}, {"HDR", "2"}, {"HDR color grading", "3"},
+                               {"HDR color", "4"}, {"HDR effects", "5"}}};
     return section;
   }
   constexpr int kGraphicsRows = 7;
-  constexpr int kGraphicsSections[2][kGraphicsRows] = {
+  constexpr int kGraphicsSections[][kGraphicsRows] = {
       {0, 1, 2, 3, 4, 5, -1},
       {6, 7, 8, 9, 10, 11, -1},
+      {12, 16, 14, 13, 17, 18, 15},
+      {19, 20, 21, 22, 23, 24, 34},
+      {25, 26, 27, 28, 29, 33, -1},
+      {32, 30, 31, -1, -1, -1, -1},
   };
 
   // --- The Controls page --------------------------------------------
@@ -415,9 +470,8 @@ namespace
   using utils::kDefaultBinds;
 
   // The choice nearest to the cvar's current value.
-  int CurrentChoice(const Setting &s)
+  int ChoiceForValue(const Setting &s, std::string v)
   {
-    std::string v = rex::cvar::GetFlagByName(s.cvar);
     std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) { return std::tolower(c); });
     int best = 0;
     double best_d = 1e30;
@@ -437,6 +491,11 @@ namespace
       }
     }
     return best;
+  }
+
+  int CurrentChoice(const Setting &s)
+  {
+    return ChoiceForValue(s, rex::cvar::GetFlagByName(s.cvar));
   }
 
   void InitSettings()
@@ -1774,10 +1833,12 @@ namespace ao2::gfxmenu
   bool Capturing() { return g_capture.button || g_capture.swallowing; }
 
   int SettingCount() { return static_cast<int>(Settings().size()); }
+  int SettingSectionCount() { return static_cast<int>(std::size(kGraphicsSections)); }
+  const char *SettingSectionLabel(int section) { return GraphicsSectionSetting().choices[section].name; }
 
   int SettingSection(int i)
   {
-    for (int section = 0; section < 2; ++section)
+    for (int section = 0; section < SettingSectionCount(); ++section)
     {
       if (std::find(std::begin(kGraphicsSections[section]), std::end(kGraphicsSections[section]), i) !=
           std::end(kGraphicsSections[section]))
@@ -1798,10 +1859,74 @@ namespace ao2::gfxmenu
     return Settings()[i].chosen;
   }
 
+  bool GetHdrSlider(int i, HdrSlider &slider)
+  {
+    const Setting &s = Settings()[i];
+    if (SettingSection(i) < 3 || s.toml[0] != 'n')
+    {
+      return false;
+    }
+    slider.minimum = std::strtod(s.choices.front().value, nullptr);
+    slider.maximum = std::strtod(s.choices.back().value, nullptr);
+    const std::string value = rex::cvar::GetFlagByName(s.cvar);
+    const double number = std::strtod(value.c_str(), nullptr);
+    slider.value = std::isfinite(number) ? std::clamp(number, slider.minimum, slider.maximum) : slider.minimum;
+    const std::string_view cvar = s.cvar;
+    if (cvar == "ao2_hdr_exposure" || cvar == "ao2_hdr_gamma")
+    {
+      slider.format = cvar == "ao2_hdr_exposure" ? "%+.2f EV" : "%.2f";
+      slider.display_scale = 1.0;
+    }
+    else
+    {
+      slider.format = slider.minimum < 0.0 ? "%+.0f%%" : "%.0f%%";
+      slider.display_scale = 100.0;
+    }
+    return true;
+  }
+
+  void SetHdrSlider(int i, double value, bool save)
+  {
+    InitSettings();
+    Setting &s = Settings()[i];
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.2f", value);
+    if (rex::cvar::SetFlagByName(s.cvar, text))
+    {
+      s.running = s.chosen = ChoiceForValue(s, text);
+      if (save)
+      {
+        SaveValue(s.cvar, text, s.file, s.launcher_key);
+      }
+    }
+  }
+
   bool WaitsForRestart(int i)
   {
     const Setting &s = Settings()[i];
     return s.restart || (s.when == When::kRestart && s.chosen != s.running);
+  }
+
+  void ResetHdrSettings(bool purist)
+  {
+    InitSettings();
+    for (Setting &s : Settings())
+    {
+      const std::string_view cvar = s.cvar;
+      if (!cvar.starts_with("ao2_hdr_") || s.when != When::kNow)
+      {
+        continue;
+      }
+      if (const auto *entry = rex::cvar::GetFlagInfo(cvar))
+      {
+        const std::string value = purist && cvar == "ao2_hdr_tone_mapper" ? "game" : entry->default_value;
+        if (rex::cvar::GetFlagByName(cvar) != value)
+        {
+          s.chosen = ChoiceForValue(s, value);
+          Apply(s);
+        }
+      }
+    }
   }
 
   void Pick(int i, int c)
