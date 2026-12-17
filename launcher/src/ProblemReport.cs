@@ -106,19 +106,23 @@ namespace AO2Launcher
             files.AddRange(LogFiles(string.IsNullOrEmpty(launcherDir) ? AppDomain.CurrentDomain.BaseDirectory : launcherDir));
             string fallback = Path.Combine(Path.GetTempPath(), "ArmyOfTwo", "launcher.log");
             if (File.Exists(fallback)) files.Add(fallback);
+            // Give the selected diagnostics room before spending the budget on recent logs.
+            var incidentFiles = new List<string>();
             if (afterCrash && !string.IsNullOrEmpty(crashTrace) && File.Exists(crashTrace))
             {
-                files.Add(crashTrace);
+                incidentFiles.Add(crashTrace);
                 string dump = Path.ChangeExtension(crashTrace, ".dmp");
-                if (includeDumps && File.Exists(dump)) files.Add(dump);
+                if (includeDumps && File.Exists(dump)) incidentFiles.Add(dump);
             }
             if (!afterCrash && includeDumps && Directory.Exists(dir))
             {
                 try
                 {
-                    files.AddRange(Directory.GetFiles(dir, "crash_*.txt").OrderByDescending(File.GetLastWriteTimeUtc).Take(1));
-                    files.AddRange(Directory.GetFiles(dir, "crash_*.dmp").OrderByDescending(File.GetLastWriteTimeUtc).Take(1));
-                    files.AddRange(Directory.GetFiles(dir, "hang_*.dmp").OrderByDescending(File.GetLastWriteTimeUtc).Take(1));
+                    var patterns = kind == "hang"
+                        ? new[] { "hang_*.dmp", "crash_*.txt", "crash_*.dmp" }
+                        : new[] { "crash_*.txt", "crash_*.dmp", "hang_*.dmp" };
+                    foreach (string pattern in patterns)
+                        incidentFiles.AddRange(Directory.GetFiles(dir, pattern).OrderByDescending(File.GetLastWriteTimeUtc).Take(1));
                 }
                 catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
@@ -128,7 +132,7 @@ namespace AO2Launcher
             {
                 using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, true))
                 {
-                    foreach (string path in files.Distinct().OrderByDescending(File.GetLastWriteTimeUtc))
+                    foreach (string path in incidentFiles.Concat(files.OrderByDescending(File.GetLastWriteTimeUtc)).Distinct())
                     {
                         try
                         {

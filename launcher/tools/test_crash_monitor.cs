@@ -18,6 +18,22 @@ namespace AO2Launcher
     }
     static class Test
     {
+        // File.Exists can become true while the watcher still holds the file.
+        static string WaitForPrompt(string marker)
+        {
+            for (int i = 0; i < 100; ++i)
+            {
+                try
+                {
+                    string prompt = File.ReadAllText(marker);
+                    if (prompt.EndsWith("\n")) return prompt;
+                }
+                catch (IOException) { }
+                Thread.Sleep(50);
+            }
+            throw new TimeoutException("Watcher did not finish writing the prompt");
+        }
+
         [STAThread] static int Main(string[] args)
         {
             if (args.Length > 0 && args[0].StartsWith("--crash-watch=")) { CrashMonitor.Watch(args[0].Substring(14)); return 0; }
@@ -41,19 +57,16 @@ namespace AO2Launcher
             Thread.Sleep(1500); if (File.Exists(marker)) throw new Exception("ordinary error exit triggered a crash report");
             var crash = Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--crash") { UseShellExecute = false, CreateNoWindow = true });
             CrashMonitor.Track(crash, Application.ExecutablePath, "v1", "fr"); crash.WaitForExit();
-            for (int i=0; i<100 && !File.Exists(marker); ++i) Thread.Sleep(50);
-            if (!File.Exists(marker) || !File.ReadAllText(marker).Contains("0xC0000005|fr")) throw new Exception("crash or selected language not detected");
+            if (!WaitForPrompt(marker).Contains("0xC0000005|fr")) throw new Exception("crash or selected language not detected");
             File.Delete(marker);
             var instant = Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--instant") { UseShellExecute = false, CreateNoWindow = true });
             instant.WaitForExit();
             CrashMonitor.Track(instant, Application.ExecutablePath, "v1", "en");
-            for (int i=0; i<100 && !File.Exists(marker); ++i) Thread.Sleep(50);
-            if (!File.Exists(marker) || !File.ReadAllText(marker).Contains("0xC0000005")) throw new Exception("immediate crash not detected");
+            if (!WaitForPrompt(marker).Contains("0xC0000005")) throw new Exception("immediate crash not detected");
             File.Delete(marker);
             var launcher = Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--launcher-close") { UseShellExecute = false, CreateNoWindow = true });
             launcher.WaitForExit();
-            for (int i=0; i<100 && !File.Exists(marker); ++i) Thread.Sleep(50);
-            if (!File.Exists(marker) || !File.ReadAllText(marker).Contains("0xC0000005")) throw new Exception("crash after launcher exit was missed");
+            if (!WaitForPrompt(marker).Contains("0xC0000005")) throw new Exception("crash after launcher exit was missed");
             File.Delete(marker);
             string trace = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "crash_20261203_120000_pid999999.txt");
             try {

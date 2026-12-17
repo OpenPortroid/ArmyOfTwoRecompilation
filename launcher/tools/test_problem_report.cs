@@ -18,11 +18,11 @@ namespace AO2Launcher
     static class Updates { public static string Current = "test"; }
     static class ReportTest
     {
-        static string[] Prepare(string dir, string trace, bool includeDump)
+        static string[] Prepare(string dir, string trace, bool includeDump, bool afterCrash = true, string kind = "crash")
         {
             var method = typeof(ProblemReport).GetMethod("Prepare", BindingFlags.NonPublic | BindingFlags.Static);
             object prepared = method.Invoke(null, new object[] { dir, "aot1", "v1", "test", includeDump,
-                Guid.NewGuid().ToString("N"), "crash", true, trace, "0xC0000005", dir });
+                Guid.NewGuid().ToString("N"), kind, afterCrash, trace, "0xC0000005", dir });
             byte[] body = (byte[])prepared.GetType().GetField("Body").GetValue(prepared);
             var serializer = new JavaScriptSerializer { MaxJsonLength = 30 * 1024 * 1024 };
             var data = serializer.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(body));
@@ -56,7 +56,30 @@ namespace AO2Launcher
             if (!excluded.Any(s => s.Contains("selected crash")) || excluded.Any(s => s.Contains("selected dump"))) throw new Exception("dump choice ignored");
             string[] missing = Prepare(root, null, true);
             if (missing.Any(s => s.Contains("selected crash") || s.Contains("other crash") || s.Contains("dump"))) throw new Exception("stale crash files included");
-            Console.WriteLine("selected crash, dump consent, missing dump and redaction passed"); return 0;
+            string hang = Path.Combine(root, "hang_20261203_120000.dmp");
+            try
+            {
+                File.WriteAllText(hang, "freeze dump");
+                DateTime recent = DateTime.UtcNow;
+                foreach (string path in new[] { selected, Path.ChangeExtension(selected, ".dmp"), hang })
+                    File.SetLastWriteTimeUtc(path, recent.AddHours(-1));
+                for (int i = 0; i < 10; ++i)
+                {
+                    string log = Path.Combine(root, "logs", "recent-" + i + ".log");
+                    using (var stream = File.Create(log)) stream.SetLength(2 * 1024 * 1024);
+                    File.SetLastWriteTimeUtc(log, recent);
+                }
+                string[] fullCrash = Prepare(root, selected, true);
+                if (!fullCrash.Any(s => s.Contains("selected crash")) || !fullCrash.Any(s => s.Contains("selected dump")))
+                    throw new Exception("recent logs displaced the selected crash");
+                string[] fullHang = Prepare(root, null, true, false, "hang");
+                if (!fullHang.First().Contains("freeze dump"))
+                    throw new Exception("freeze dump lost priority in a freeze report");
+                if (Prepare(root, null, false, false, "hang").Any(s => s.Contains("freeze dump")))
+                    throw new Exception("freeze dump included without consent");
+            }
+            finally { File.Delete(hang); }
+            Console.WriteLine("selected crash, dump consent, missing dump, redaction and diagnostic priority passed"); return 0;
         }
     }
 }

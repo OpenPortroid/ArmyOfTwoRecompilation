@@ -3081,8 +3081,13 @@ namespace AO2Launcher
             foreach (Row r in AllRows().Where(r => r.Box != null))
             {
                 Font old = r.Box.Font;
-                r.Box.Font = new Font(famReg, 15f * scale, FontStyle.Regular, GraphicsUnit.Pixel);
-                old.Dispose();
+                Font next = new Font(famReg, 15f * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+                r.Box.Font = next;
+                // WinForms retains the current font when the replacement compares equal.
+                if (ReferenceEquals(r.Box.Font, old))
+                    next.Dispose();
+                else
+                    old.Dispose();
             }
         }
 
