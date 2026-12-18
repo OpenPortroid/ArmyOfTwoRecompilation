@@ -1843,9 +1843,9 @@ namespace
       ImDrawList *dl = ImGui::GetWindowDrawList();
       float x0 = o.x, x1 = o.x + w, y = o.y;
 
-      for (int section = 0; section < 2; ++section)
+      for (int section = 0; section < ao2::gfxmenu::SettingSectionCount(); ++section)
       {
-        y = Section(dl, x0, x1, y, Tr(section == 0 ? "Display" : "Effects"), a);
+        y = Section(dl, x0, x1, y, Tr(ao2::gfxmenu::SettingSectionLabel(section)), a);
         int in_section = 0;
         for (int i = 0; i < ao2::gfxmenu::SettingCount(); ++i)
         {
@@ -1862,6 +1862,24 @@ namespace
           bool restart = ao2::gfxmenu::WaitsForRestart(i);
           RowBase(x0, x1, y, id.c_str(), ao2::gfxmenu::SettingLabel(i), Tr(ao2::gfxmenu::SettingLabel(i)),
                   restart ? Tr("After restart") : nullptr, a, live);
+          ao2::gfxmenu::HdrSlider slider;
+          if (ao2::gfxmenu::GetHdrSlider(i, slider))
+          {
+            char value[32];
+            std::snprintf(value, sizeof(value), slider.format, slider.value * slider.display_scale);
+            if (RowSliderControl(x0, x1, y, id.c_str(), slider.value, slider.minimum, slider.maximum, value, a, live))
+            {
+              ao2::gfxmenu::SetHdrSlider(i, slider.value, false);
+              hdr_slider_dirty_.insert(i);
+            }
+            if (hdr_slider_dirty_.count(i) && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !g_pad_lr_held)
+            {
+              hdr_slider_dirty_.erase(i);
+              ao2::gfxmenu::SetHdrSlider(i, slider.value, true);
+            }
+            y += row_h;
+            continue;
+          }
           std::vector<const char *> names;
           for (int c = 0; c < ao2::gfxmenu::ChoiceCount(i); ++c)
           {
@@ -1903,6 +1921,14 @@ namespace
         {
           PickNamed(label, name);
         }
+      }
+      if (ResetButton("reset_hdr", "Reset HDR", x0, y, a, live))
+      {
+        ao2::gfxmenu::ResetHdrSettings(false);
+      }
+      if (ResetButton("hdr_purist", "HDR purist", x0, y, a, live))
+      {
+        ao2::gfxmenu::ResetHdrSettings(true);
       }
       return y;
     }
@@ -3118,6 +3144,7 @@ namespace
     float content_alpha_ = 1.0f;       // the content's alpha this frame
     double menu_scale_ = -1.0;         // the menu scale's slider while held, -1: not moved
     std::set<const SliderRow *> slider_dirty_; // sliders moved and not yet saved
+    std::set<int> hdr_slider_dirty_;
     bool bot_slider_dirty_[std::size(kBotSliders)] = {}; // the same for kBotSliders
     bool rule_custom_[std::size(kRuleRows)] = {};        // Custom picked (the value may still be a choice's)
     char rule_text_[std::size(kRuleRows)][16] = {};      // their fields' text

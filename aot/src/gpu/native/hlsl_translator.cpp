@@ -1316,7 +1316,17 @@ float4 xe_tex_post(float4 v, uint4 info) {
       }
       sample = fmt::format("{}.SampleLevel({}, {}, {})", tex, smp, coord, lod);
     }
-    StoreResult(instr.result, fmt::format("xe_tex_post({}, xe_tex_info[{}])", sample, binding));
+    std::string value = fmt::format("xe_tex_post({}, xe_tex_info[{}])", sample, binding);
+    if (is_pixel_shader() && current_shader().ucode_data_hash() == kGameplayToneMapShader &&
+        fetch_constant == 2 && instr.dimension == xenos::FetchOpDimension::k1D)
+    {
+      // tf2 is the game's one-dimensional tone curve. The three fetches
+      // each use that same scalar curve for one input color channel.
+      value = fmt::format("(xe_resolution_scale.w == 1.0 ? {0} : "
+                          "lerp(saturate(xe_tc.x).xxxx, {0}, xe_resolution_scale.w))",
+                          value);
+    }
+    StoreResult(instr.result, value);
     Close();
   }
 

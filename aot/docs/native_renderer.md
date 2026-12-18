@@ -190,6 +190,78 @@ CalcSceneView. Post effects rebuild positions from the full inverse view project
   0.194, 0.053, 0.064 - their average is 0.125): the exposure followed the sky. Now 0.123 / 0.125 / 0.125 at
   1x / 1.5x / 2x. `tools` check: read the first float (big endian) at physical 1FBFB000..1FBFF000.
 
+## Experimental HDR presentation
+
+Enable **HDR output** in **Options → Graphics → HDR** or the F1 Graphics
+menu, then restart the game. The HDR controls apply while the game is running.
+The command-line equivalent of enabling HDR at 200 nits of game brightness is
+`--ao2_hdr_output=true --ao2_hdr_paper_white=200`.
+
+The game defaults to SDR. With HDR output enabled, the renderer follows
+the Windows HDR state of the display containing most of the window. The
+active swap-chain mode is logged in `logs/gpu/native_gpu.log`.
+
+In scRGB mode, the presentation blit converts the gamma-adjusted game image
+to linear light. Game brightness sets the brightness of a white pixel in that
+image. UI brightness controls the front end and F1 overlay, and uses the
+pre-HUD comparison described below for the gameplay HUD. Auto follows Game
+brightness.
+
+- **HDR** selects the tone mapper, peak brightness, Game brightness, UI
+  brightness, highlight strength, and RGB or luminance highlight scaling.
+  Game tone mapping leaves scene highlight expansion off. Peak brightness
+  can use the active HDR display's reported peak or a manual nit value.
+- **HDR color grading** controls exposure in stops, gamma, highlight and
+  shadow brightness, highlight and shadow contrast, and Shadow detail.
+  Shadow detail uses the floating-point scene to bring out near-black detail
+  while preserving true black. It is off by default and requires the HDR
+  tone mapper. A smooth shoulder rolls off extra brightness near the display
+  peak.
+- **HDR color** controls overall contrast, scene and highlight saturation,
+  bright-highlight desaturation (Dechroma), shadow lift (Flare), and the game's
+  tone curve contribution (LUT strength). Saturation rolls off near the gamut
+  boundary while preserving hue and luminance.
+- **HDR effects** controls the original game's bloom contribution and adds
+  optional perceptual or uniform film grain. LUT strength and bloom target the
+  verified gameplay tone-map shader. Film grain is off by default.
+
+F1 provides finer sliders for the color grading, color, and effects settings.
+**Reset HDR** restores the HDR adjustment defaults. **HDR purist** also
+selects the Game tone mapper and leaves HDR output enabled if it is already on.
+
+The experimental scene highlight pass automatically looks for a unique
+full-frame draw with the floating-point scene, bloom, lookup table, and
+exposure constants. While the native renderer is running, use
+`tools\hdr_capture.ps1 -GameDirectory <game working directory>` to request a
+frame and report candidates. For an existing capture, use
+`tools\hdr_capture.ps1 -TracePath <frame_trace.txt>`.
+Confirm the draw samples the resolved scene, bloom and LUT and writes the
+full SDR scene before the HUD. For manual testing, set
+`--ao2_hdr_tonemap_shader=<hash>` to override detection or
+`--ao2_hdr_tonemap_shader=off` to disable highlight grading. The scene pass also accepts
+`--ao2_hdr_peak=1000` (nits) and `--ao2_hdr_highlight_strength=1` (0–1).
+
+In the European TU2 warehouse capture (checkpoint `05_04`), auto detection
+matched `7A12CB96A214B1EC`. The draw sampled the full-size floating-point
+scene, a 322×182 bloom buffer, and a 256×1 lookup table before drawing the HUD.
+
+The pass uses the exposed floating-point scene to extend highlights in the
+original game grade. It uses the game's eye-adaptation gain and the captured
+scene resolve's exponent. It spreads highlight gain over exposure stops and uses
+some of the scene color when the SDR grade clips two or more channels.
+It reduces the gain where the final frame differs from
+the pre-HUD image, so HUD protection is approximate for blended pixels.
+Gameplay frames without a matching full-size scene use Game brightness and
+bypass the scene grading controls.
+
+For an HDR capture, run `python tools/capture_to_png.py <capture directory> --hdr-stats`.
+This reports luminance and peak RGB channel in nits, along with the game's
+eye-adaptation gain when available. When grading is active, the renderer
+also captures the same frame with grading bypassed, so the report can measure how much
+brightness the pass added. Use `--region X Y WIDTH HEIGHT` to check a HUD element separately.
+These are values sent to the Windows compositor. The display's own tone mapping affects
+what it actually emits.
+
 ## Post effects, shadow resolution (2026-10-18)
 Effects the console did not have, on the game's HDR scene (`post_effects.h` shaders, renderer.cpp "Post effects").
 The gameplay frame (2026-10-10 trace, 21:9): opaque scene into EDRAM 544 (k_2_10_10_10_FLOAT) with depth 0
